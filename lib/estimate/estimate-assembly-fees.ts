@@ -15,7 +15,10 @@ interface AssemblyOrder {
   assembledQuantity: number
   options: Pick<
     JlcpcbQuoteOptions,
-    "xrayInspection" | "confirmPartsPlacement" | "nitrogenReflow" | "panelDesigns"
+    | "xrayInspection"
+    | "confirmPartsPlacement"
+    | "nitrogenReflow"
+    | "panelDesigns"
   >
 }
 

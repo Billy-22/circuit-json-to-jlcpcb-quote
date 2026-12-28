@@ -59,7 +59,8 @@ test("web panel controls distinguish missing prices from quoted zero", () => {
     assert.equal(read().pcbPanelFee, 15.75)
     assert.equal(read().pcbBaseCost, 20.5)
   } finally {
-    if (original) Object.defineProperty(globalThis, "HTMLInputElement", original)
+    if (original)
+      Object.defineProperty(globalThis, "HTMLInputElement", original)
     else Reflect.deleteProperty(globalThis, "HTMLInputElement")
   }
 })

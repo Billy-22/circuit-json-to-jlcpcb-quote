@@ -30,7 +30,10 @@ test("four Economic designs add three panel fees once per order", () => {
   const one = quote({ assembly: "economic" })
   const four = quote({ assembly: "economic", panelDesigns: 4 })
   const fees = four.lineItems.filter((item) => item.key === "panel_designs")
-  assert.deepEqual(fees.map((item) => item.cost), [24.72])
+  assert.deepEqual(
+    fees.map((item) => item.cost),
+    [24.72],
+  )
   assert.equal(Math.round((four.assemblyTotal - one.assemblyTotal) * 100), 2472)
   assert.equal(four.summary.grandTotal.total, four.grandTotal)
   assert.equal(four.fabricationTotal, one.fabricationTotal)
@@ -177,7 +180,12 @@ test("area-priced boards only need the panel fee to resolve panel pricing", () =
 test("quoted dollars allow zero and whole cents, including 0.29", () => {
   for (const key of ["pcbPanelFee", "pcbBaseCost", "shippingCost"] as const) {
     const price = (amount: number) =>
-      quote({ panelDesigns: 4, pcbPanelFee: 0, pcbBaseCost: 20.5, [key]: amount })
+      quote({
+        panelDesigns: 4,
+        pcbPanelFee: 0,
+        pcbBaseCost: 20.5,
+        [key]: amount,
+      })
     for (const amount of [0, 0.01, 0.29, 20.5, 15.75]) {
       assert.ok(!price(amount).partial)
     }

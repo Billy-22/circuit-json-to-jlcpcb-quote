@@ -200,8 +200,11 @@ dropZone.addEventListener("drop", (event) => {
 orderForm.addEventListener("change", (event) => {
   const target = event.target
   if (
-    (target instanceof HTMLInputElement || target instanceof HTMLSelectElement) &&
-    ["quantity", "panelDesigns", "material", "thicknessMm"].includes(target.name)
+    (target instanceof HTMLInputElement ||
+      target instanceof HTMLSelectElement) &&
+    ["quantity", "panelDesigns", "material", "thicknessMm"].includes(
+      target.name,
+    )
   ) {
     clearPcbPrices()
   }
