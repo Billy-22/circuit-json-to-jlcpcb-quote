@@ -75,7 +75,7 @@ const renderAssemblyOption = (option: AssemblyOption, quote: JlcpcbQuote) =>
     : renderCard({
         title: `${option.assembly === "economic" ? "Economic" : "Standard"} PCBA`,
         total: formatUsd(option.total),
-        subtitle: `${formatUsd(option.perBoard)} per board, ${quote.order.assembledQuantity} boards${option.assembly === quote.order.assembly ? " · used in the total" : ""}`,
+        subtitle: `${quote.summary.excludedParts ? "Partial · " : ""}${formatUsd(option.perBoard)} per board, ${quote.order.assembledQuantity} boards${option.assembly === quote.order.assembly ? " · used in the total" : ""}`,
         body: renderLineItems(option.lineItems),
         isSelected: option.assembly === quote.order.assembly,
       })
@@ -84,7 +84,7 @@ const renderShippingOption = (option: ShippingOption, quote: JlcpcbQuote) =>
   renderCard({
     title: escapeHtml(option.service),
     total: formatUsd(option.total),
-    subtitle: `Grand total ${formatUsd(option.grandTotal)}${option.carrier === quote.order.carrier ? " · used in the grand total" : ""}`,
+    subtitle: `${escapeHtml(quote.summary.grandTotal.label)} ${formatUsd(option.grandTotal)}${option.carrier === quote.order.carrier ? " · selected" : ""}`,
     body: renderLineItems(option.lineItems),
     isSelected: option.carrier === quote.order.carrier,
   })
@@ -161,10 +161,15 @@ const renderBoardLine = (quote: JlcpcbQuote) => {
       ? "no assembly"
       : `${order.assembledQuantity} assembled with ${order.assembly === "economic" ? "Economic" : "Standard"} PCBA`
   const bare = order.quantity - order.assembledQuantity
+  const designs = order.panelDesignsAssumed
+    ? "one design assumed"
+    : order.panelDesigns && order.panelDesigns > 1
+      ? `${order.panelDesigns} designs per panel`
+      : "one design"
   return `
     <div class="board-line">
       <strong>${features.widthMm} × ${features.heightMm} mm, ${features.numLayers} layers, ${features.thicknessMm} mm ${features.material}</strong>
-      <span class="muted">${order.quantity} PCBs, ${assembly}${order.assembly !== "none" && bare > 0 ? `, ${bare} left bare` : ""}, shipped by ${order.carrier.toUpperCase()}</span>
+      <span class="muted">${order.quantity} PCBs, ${designs}, ${assembly}${order.assembly !== "none" && bare > 0 ? `, ${bare} left bare` : ""}, shipped by ${order.carrier.toUpperCase()}</span>
     </div>`
 }
 
@@ -200,7 +205,7 @@ export const renderQuote = (quote: JlcpcbQuote) => `
   ${renderWarnings(quote)}
   <h2>Details</h2>
   ${renderDetails({
-    title: `Board fabrication: ${formatUsd(quote.fabricationTotal)}`,
+    title: `${quote.summary.missingPanelFee || quote.summary.unconfirmedSpecialOffer ? "Partial board fabrication" : "Board fabrication"}: ${formatUsd(quote.fabricationTotal)}`,
     body: renderLineItems(quote.fabricationLineItems),
   })}
   ${

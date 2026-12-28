@@ -15,7 +15,7 @@ interface AssemblyOrder {
   assembledQuantity: number
   options: Pick<
     JlcpcbQuoteOptions,
-    "xrayInspection" | "confirmPartsPlacement" | "nitrogenReflow"
+    "xrayInspection" | "confirmPartsPlacement" | "nitrogenReflow" | "panelDesigns"
   >
 }
 
@@ -184,12 +184,36 @@ const estimateJointFees = (order: AssemblyOrder): QuoteLineItem[] => {
   return lineItems
 }
 
+// Model the assembly charge per additional design using the setup rates.
+// https://jlcpcb.com/help/article/pcb-assembly-price
+const estimatePanelFees = (order: AssemblyOrder): QuoteLineItem[] => {
+  const extraDesigns = (order.options.panelDesigns ?? 1) - 1
+  if (extraDesigns === 0) return []
+  const { economic, standard } = assemblyPrices
+  const rate =
+    order.assembly === "economic"
+      ? economic.setup
+      : order.features.sidesWithComponents.length > 1
+        ? standard.setupDoubleSide
+        : standard.setupSingleSide
+  return [
+    createQuoteLineItem({
+      category: "assembly",
+      key: "panel_designs",
+      label: `Panel assembly (${extraDesigns} additional designs)`,
+      cost: extraDesigns * rate,
+      confidence: order.assembly === "economic" ? "calibrated" : "published",
+    }),
+  ]
+}
+
 /** Assembly fees, without the parts themselves. */
 export const estimateAssemblyFees = (order: AssemblyOrder): QuoteLineItem[] => {
   const lineItems = [
     ...(order.assembly === "economic"
       ? estimateEconomicFees(order)
       : estimateStandardFees(order)),
+    ...estimatePanelFees(order),
     ...estimateJointFees(order),
   ]
   if (order.options.confirmPartsPlacement !== false) {

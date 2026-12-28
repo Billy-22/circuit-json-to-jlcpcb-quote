@@ -1,6 +1,9 @@
 export { convertCircuitJsonToFabricationFiles } from "./convert-circuit-json-to-fabrication-files"
 export { convertCircuitJsonToJlcpcbQuote } from "./convert-circuit-json-to-jlcpcb-quote"
-export { estimateJlcpcbQuote } from "./estimate-jlcpcb-quote"
+export {
+  estimateJlcpcbQuote,
+  validateQuoteOptions,
+} from "./estimate-jlcpcb-quote"
 export {
   estimateOrderWeightKg,
   estimateOrderWeightGrams,

@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test"
-import { getQuoteInputsFromFabricationFiles } from "lib/index"
+import {
+  getQuoteInputsFromFabricationFiles,
+  quoteFabricationFiles,
+} from "lib/index"
+import assert from "node:assert/strict"
 
 const gerber = (body: string) => `%FSLAX46Y46*%\n%MOMM*%\n${body}\nM02*\n`
 
@@ -36,4 +40,22 @@ test("bottom paste away from any pin is reported", () => {
   expect(inputs.warnings).toEqual([
     "1 paste openings on the bottom are not on a through-hole pin and no parts are placed there; not counted as joints",
   ])
+})
+
+test("placements require a usable BOM unless bare PCBs are requested", async () => {
+  const { "bom.csv": bom, ...withoutBom } = createFiles("")
+  const invalid = { ...withoutBom, "bom.csv": bom.replace("Designator", "Ref") }
+  for (const files of [withoutBom, invalid]) {
+    for (const assembly of ["auto", "economic", "standard"] as const) {
+      await assert.rejects(
+        quoteFabricationFiles({ files, options: { assembly } }),
+        /without a usable BOM/,
+      )
+    }
+    const bare = await quoteFabricationFiles({
+      files,
+      options: { assembly: "none" },
+    })
+    assert.equal(bare.order.assembly, "none")
+  }
 })

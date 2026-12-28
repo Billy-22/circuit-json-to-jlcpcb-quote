@@ -1,3 +1,4 @@
+import { validateQuoteOptions } from "../lib/estimate-jlcpcb-quote"
 import type {
   AssemblyType,
   BoardMaterial,
@@ -33,7 +34,9 @@ const getField = (form: HTMLFormElement, name: string) => {
 }
 
 const readOptionalNumber = (form: HTMLFormElement, name: string) => {
-  const text = getField(form, name).value.trim()
+  const field = getField(form, name)
+  if (field.validity?.badInput) throw new Error(`"${name}" must be a number`)
+  const text = field.value.trim()
   if (text === "") return undefined
   const amount = Number(text)
   if (!Number.isFinite(amount)) throw new Error(`"${name}" must be a number`)
@@ -50,10 +53,18 @@ const readChoice = <Choice extends string>(
 export const readOrderForm = (
   form: HTMLFormElement,
 ): { options: JlcpcbQuoteOptions; board: BoardOrderForm } => {
+  const prices = {
+    shippingCost: readOptionalNumber(form, "shippingCost"),
+    panelDesigns: readOptionalNumber(form, "panelDesigns"),
+    pcbPanelFee: readOptionalNumber(form, "pcbPanelFee"),
+    pcbBaseCost: readOptionalNumber(form, "pcbBaseCost"),
+  }
+  validateQuoteOptions(prices)
   const excludeField = getField(form, "excludeUnresolved")
   return {
     options: {
       quantity: readOptionalNumber(form, "quantity"),
+      ...prices,
       // Without assembly the field is disabled and its count is ignored.
       assembledQuantity:
         getField(form, "assembly").value === "none"
@@ -65,7 +76,6 @@ export const readOrderForm = (
         FINISH_CHOICES,
       ),
       carrier: readChoice({ form, name: "carrier" }, CARRIER_CHOICES),
-      shippingCost: readOptionalNumber(form, "shippingCost"),
       shippingWeightKg: readOptionalNumber(form, "shippingWeightKg"),
       unresolvedParts:
         excludeField instanceof HTMLInputElement && excludeField.checked

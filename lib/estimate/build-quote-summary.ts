@@ -10,6 +10,10 @@ import { roundToCents } from "./create-quote-line-item"
 import { sumLineItems } from "./estimate-assembly-option"
 
 interface SummaryInput {
+  panelDesignsAssumed: boolean
+  excludedParts: boolean
+  missingPanelFee: boolean
+  unconfirmedSpecialOffer: boolean
   quantity: number
   assembledQuantity: number
   fabricationLineItems: QuoteLineItem[]
@@ -54,7 +58,7 @@ const getAssemblyRows = (
   return [
     createRow({
       key: "assembly",
-      label: `Assembly, ${service} PCBA`,
+      label: `${input.excludedParts ? "Partial assembly" : "Assembly"}, ${service} PCBA`,
       lineItems: option.lineItems.filter(
         (item) => item.category !== "components",
       ),
@@ -67,7 +71,7 @@ const getAssemblyRows = (
     }),
     createRow({
       key: "parts",
-      label: "Parts",
+      label: input.excludedParts ? "Partial parts cost" : "Parts",
       lineItems: partsLineItems,
       boards,
       note: partsLineItems[0]?.label,
@@ -97,10 +101,19 @@ export const buildQuoteSummary = (input: SummaryInput): QuoteSummary => {
       note: item.confidence === "heuristic" ? item.note : undefined,
     }),
   )
+  const partialPcb = input.missingPanelFee || input.unconfirmedSpecialOffer
+  const partial = partialPcb || input.excludedParts
+  const totalLabel = input.excludedParts
+    ? "Partial total (excludes parts)"
+    : input.missingPanelFee
+      ? "Partial total (excludes PCB panel fee)"
+      : input.unconfirmedSpecialOffer
+        ? "Partial total (unconfirmed PCB offer)"
+        : "Grand total"
   const rows = [
     createRow({
       key: "fabrication",
-      label: `PCB fabrication, ${input.quantity} boards`,
+      label: `${partialPcb ? "Partial PCB fabrication" : "PCB fabrication"}, ${input.quantity} boards`,
       lineItems: input.fabricationLineItems,
       boards: perPcb,
     }),
@@ -120,9 +133,15 @@ export const buildQuoteSummary = (input: SummaryInput): QuoteSummary => {
   ]
   return {
     rows,
+    ...(partial ? { partial: true } : {}),
+    ...(input.excludedParts ? { excludedParts: true } : {}),
+    ...(input.unconfirmedSpecialOffer ? { unconfirmedSpecialOffer: true } : {}),
+    ...(input.missingPanelFee ? { missingPanelFee: true } : {}),
     grandTotal: createRow({
       key: "grand_total",
-      label: "Grand total",
+      label: input.panelDesignsAssumed
+        ? `${totalLabel} (one design assumed)`
+        : totalLabel,
       lineItems: [
         ...input.fabricationLineItems,
         ...input.additionalFees,
