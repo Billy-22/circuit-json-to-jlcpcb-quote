@@ -46,6 +46,12 @@ export interface PartLookupProgress {
 }
 
 export interface JlcpcbQuoteOptions {
+  /** Distinct designs per panel as counted by JLCPCB. Default 1. */
+  panelDesigns?: number
+  /** Quoted PCB panel surcharge for the whole order, excluding PCBA. */
+  pcbPanelFee?: number
+  /** Quoted rigid PCB engineering + board amount, before all surcharges. */
+  pcbBaseCost?: number
   /** Bare PCBs ordered. Default 5. */
   quantity?: number
   /**
@@ -221,6 +227,8 @@ export interface AssemblyOption {
 
 /** Delivery and the taxes charged at checkout, for one carrier */
 export interface ShippingOption {
+  /** Totals omit unresolved parts or depend on incomplete PCB pricing. */
+  partial?: boolean
   carrier: ShippingCarrier
   /** e.g. "DHL Express (DDP)" */
   service: string
@@ -252,17 +260,29 @@ export interface QuoteSummaryRow {
 
 /** Every expense on one table, then the grand total */
 export interface QuoteSummary {
+  /** Totals omit unresolved parts or depend on incomplete PCB pricing. */
+  partial?: boolean
+  /** Multi-design PCB charge could not be estimated. */
+  missingPanelFee?: boolean
+  /** At least one unresolved BOM line was left out. */
+  excludedParts?: boolean
+  unconfirmedSpecialOffer?: boolean
   rows: QuoteSummaryRow[]
   /** Fabrication, additional fees, assembly, parts, shipping and taxes */
   grandTotal: QuoteSummaryRow
 }
 
 export interface JlcpcbQuote {
+  /** Totals omit unresolved parts or depend on incomplete PCB pricing. */
+  partial?: boolean
   currency: "USD"
   priceTableVersion: string
   order: {
     quantity: number
     assembledQuantity: number
+    /** Effective count, including the default for an omitted input. */
+    panelDesigns?: number
+    panelDesignsAssumed?: boolean
     /** The PCBA service the totals below are for */
     assembly: AssemblyType
     surfaceFinish: SurfaceFinish

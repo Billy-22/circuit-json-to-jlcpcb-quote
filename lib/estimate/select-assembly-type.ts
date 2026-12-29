@@ -89,7 +89,11 @@ export const selectAssemblyType = (
   },
 ): AssemblyType => {
   const requestedAssembly = request.requestedAssembly ?? "auto"
-  if (requestedAssembly === "none" || request.bom.length === 0) return "none"
+  if (requestedAssembly === "none") return "none"
+  if (request.bom.length === 0) {
+    if (requestedAssembly === "auto") return "none"
+    throw new Error("Assembly requires a nonempty BOM with priced parts")
+  }
   const economicUnavailableReasons = getEconomicUnavailableReasons(request)
   if (requestedAssembly === "auto") {
     return economicUnavailableReasons.length > 0 ? "standard" : "economic"

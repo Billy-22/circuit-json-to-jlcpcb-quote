@@ -81,11 +81,18 @@ const checkOrderForm = () => {
   if (assembledInput instanceof HTMLInputElement) {
     assembledInput.max = quantityInput.value
   }
-  const problem = checkOrderQuantities({
+  let problem = checkOrderQuantities({
     quantityText: quantityInput.value,
     assembledQuantityText: assembledInput.value,
     isAssembled,
   })
+  if (!problem) {
+    try {
+      readOrderForm(orderForm)
+    } catch (error) {
+      problem = error instanceof Error ? error.message : String(error)
+    }
+  }
   formError.textContent = problem ?? ""
   formError.hidden = problem === null
   return problem === null
@@ -99,8 +106,10 @@ const showProgress = (progress: PartLookupProgress | null) => {
 }
 
 const runQuote = async () => {
+  results.innerHTML = ""
   if (!checkOrderForm()) {
     quoteRunId++
+    showStatus({ text: "Check the order details." })
     showProgress(null)
     return
   }
@@ -120,7 +129,7 @@ const runQuote = async () => {
     showProgress(null)
     results.innerHTML = renderQuote(quote)
     showStatus({
-      text: `Quoted ${input.sourceName} (${input.kind === "circuit_json" ? "Circuit JSON" : "fabrication files"})`,
+      text: `${quote.partial ? "Partial quote for" : "Quoted"} ${input.sourceName} (${input.kind === "circuit_json" ? "Circuit JSON" : "fabrication files"})`,
     })
   } catch (error) {
     if (runId !== quoteRunId) return
@@ -133,8 +142,24 @@ const runQuote = async () => {
   }
 }
 
+// These are order totals. A new design, quantity or stackup needs a new quote.
+const clearPcbPrices = () => {
+  getFormInput("pcbPanelFee").value = ""
+  getFormInput("pcbBaseCost").value = ""
+}
+
+let fileLoadId = 0
 const loadFiles = async (fileList: FileList | null) => {
   if (!fileList || fileList.length === 0) return
+  if (quoteInput) {
+    clearPcbPrices()
+    getFormInput("panelDesigns").value = ""
+  }
+  quoteRunId++
+  const loadId = ++fileLoadId
+  quoteInput = null
+  results.innerHTML = ""
+  showProgress(null)
   try {
     const droppedFiles = await Promise.all(
       [...fileList].map(async (file) => ({
@@ -142,9 +167,11 @@ const loadFiles = async (fileList: FileList | null) => {
         bytes: new Uint8Array(await file.arrayBuffer()),
       })),
     )
+    if (loadId !== fileLoadId) return
     quoteInput = readDroppedFiles(droppedFiles)
     await runQuote()
   } catch (error) {
+    if (loadId !== fileLoadId) return
     quoteInput = null
     results.innerHTML = ""
     showStatus({
@@ -170,7 +197,17 @@ dropZone.addEventListener("drop", (event) => {
   dropZone.classList.remove("dragging")
   void loadFiles(event.dataTransfer?.files ?? null)
 })
-orderForm.addEventListener("change", () => {
+orderForm.addEventListener("change", (event) => {
+  const target = event.target
+  if (
+    (target instanceof HTMLInputElement ||
+      target instanceof HTMLSelectElement) &&
+    ["quantity", "panelDesigns", "material", "thicknessMm"].includes(
+      target.name,
+    )
+  ) {
+    clearPcbPrices()
+  }
   void runQuote()
 })
 orderForm.addEventListener("submit", (event) => {

@@ -1,4 +1,7 @@
-import { estimateJlcpcbQuote } from "./estimate-jlcpcb-quote"
+import {
+  estimateJlcpcbQuote,
+  validateQuoteOptions,
+} from "./estimate-jlcpcb-quote"
 import { getQuoteInputsFromFabricationFiles } from "./get-quote-inputs-from-fabrication-files"
 import { fabricationPrices, orderDefaults } from "./jlcpcb-price-table"
 import { lookupJlcParts } from "./lookup-jlc-parts"
@@ -57,9 +60,19 @@ export const quoteFabricationFiles = async (order: {
   board?: BoardOrderForm
 }): Promise<JlcpcbQuote> => {
   const options = order.options ?? {}
+  validateQuoteOptions(options)
   const inputs = getQuoteInputsFromFabricationFiles(order.files)
   const board = applyBoardOrderForm(inputs.features, order.board ?? {})
   const warnings = [...inputs.warnings, ...board.warnings]
+  if (
+    options.assembly !== "none" &&
+    inputs.bom.length === 0 &&
+    inputs.features.sidesWithComponents.length > 0
+  ) {
+    throw new Error(
+      "Placements found without a usable BOM. Check the Designator column or request bare PCBs.",
+    )
+  }
   if (options.assembly === "none" || inputs.bom.length === 0) {
     return estimateJlcpcbQuote({
       features: board.features,

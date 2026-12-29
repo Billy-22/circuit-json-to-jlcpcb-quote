@@ -57,6 +57,32 @@ The quote keeps three things apart:
 `total` is JLCPCB's "Merchandise Total": fabrication + additional fees + the
 service in `order.assembly`.
 
+## Panels
+
+Set `panelDesigns` to the number of distinct designs on one ordered panel.
+Omitting the count keeps single-board prices and records
+`order.panelDesigns: 1` and `order.panelDesignsAssumed: true`. The summary
+and warnings identify that assumption. Enter 1 to confirm a single design.
+For example, ten copies of a panel with six positions
+and three designs use `quantity: 10, assembledQuantity: 2, panelDesigns: 3`.
+The assembly fee applies once per extra design. No PCB panel rate is
+inferred from the board dimensions or from another order. Supply
+`pcbPanelFee` for the entire order, excluding assembly. This requires at
+least two distinct designs. Leave it unset if unknown. Use zero only for
+a confirmed zero charge. Quoted PCB prices and shipping costs must be
+non-negative whole cents expressed in USD. Unit prices in the BOM can
+still have sub-cent precision.
+
+When the size and quantity qualify for a modeled special offer, a panel
+with multiple designs uses that price provisionally. The estimator cannot
+determine eligibility. Supply `pcbBaseCost` for the quoted engineering
+and rigid boards combined, before panel fees, finish and review charges.
+
+An unknown panel charge or uncertain offer sets `partial: true` on the
+quote, summary and carrier options. The amounts are provisional, including
+duties and taxes. The summary flags `missingPanelFee` and
+`unconfirmedSpecialOffer` identify which inputs are missing.
+
 ## Shipping and taxes
 
 `shippingOptions` compares DHL and UPS for US delivery with duties paid (DDP).
@@ -151,7 +177,11 @@ A quote that silently leaves something out comes out low, so these throw:
 
 - a BOM line that cannot be priced (no part number or no matching catalog part).
   Pass `unresolvedParts: "exclude"` to quote without those
-  lines; they are then listed in `quote.excludedBomLines`.
+  lines. The result lists them in `quote.excludedBomLines`, sets
+  `summary.excludedParts` and marks the quote, summary and carrier totals
+  as partial. If every BOM line is excluded, assembly estimation fails.
+  Economic and Standard requests require a nonempty BOM.
+  Request `assembly: "none"` explicitly to price bare boards.
 - a part lookup that fails or answers in an unexpected shape
 - a board with no price in the table: a layer count, rigid thickness,
   material or surface finish that has not been priced

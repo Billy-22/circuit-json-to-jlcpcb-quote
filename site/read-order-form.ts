@@ -1,3 +1,4 @@
+import { validateQuoteOptions } from "../lib/estimate-jlcpcb-quote"
 import type {
   AssemblyType,
   BoardMaterial,
@@ -21,7 +22,28 @@ const FINISH_CHOICES: SurfaceFinish[] = [
 const MATERIAL_CHOICES: BoardMaterial[] = ["fr4", "flex"]
 const CARRIER_CHOICES: ShippingCarrier[] = ["dhl", "ups"]
 
-const getField = (form: HTMLFormElement, name: string) => {
+export type OrderFieldName =
+  | "quantity"
+  | "assembledQuantity"
+  | "panelDesigns"
+  | "pcbPanelFee"
+  | "pcbBaseCost"
+  | "assembly"
+  | "surfaceFinish"
+  | "carrier"
+  | "shippingCost"
+  | "shippingWeightKg"
+  | "excludeUnresolved"
+  | "material"
+  | "thicknessMm"
+
+type ReadField = (name: OrderFieldName) => {
+  value: string
+  checked?: boolean
+  validity?: Pick<ValidityState, "badInput">
+}
+
+const getField = (form: HTMLFormElement, name: OrderFieldName) => {
   const field = form.elements.namedItem(name)
   if (
     !(field instanceof HTMLInputElement) &&
@@ -32,8 +54,10 @@ const getField = (form: HTMLFormElement, name: string) => {
   return field
 }
 
-const readOptionalNumber = (form: HTMLFormElement, name: string) => {
-  const text = getField(form, name).value.trim()
+const readOptionalNumber = (read: ReadField, name: OrderFieldName) => {
+  const field = read(name)
+  if (field.validity?.badInput) throw new Error(`"${name}" must be a number`)
+  const text = field.value.trim()
   if (text === "") return undefined
   const amount = Number(text)
   if (!Number.isFinite(amount)) throw new Error(`"${name}" must be a number`)
@@ -41,40 +65,43 @@ const readOptionalNumber = (form: HTMLFormElement, name: string) => {
 }
 
 const readChoice = <Choice extends string>(
-  field: { form: HTMLFormElement; name: string },
+  value: string,
   choices: Choice[],
-): Choice | undefined =>
-  choices.find((choice) => choice === getField(field.form, field.name).value)
+): Choice | undefined => choices.find((choice) => choice === value)
 
-/** Read the order options from the page's form. */
-export const readOrderForm = (
-  form: HTMLFormElement,
+export const readOrderFields = (
+  read: ReadField,
 ): { options: JlcpcbQuoteOptions; board: BoardOrderForm } => {
-  const excludeField = getField(form, "excludeUnresolved")
+  const prices = {
+    shippingCost: readOptionalNumber(read, "shippingCost"),
+    panelDesigns: readOptionalNumber(read, "panelDesigns"),
+    pcbPanelFee: readOptionalNumber(read, "pcbPanelFee"),
+    pcbBaseCost: readOptionalNumber(read, "pcbBaseCost"),
+  }
+  validateQuoteOptions(prices)
+  const assembly = readChoice(read("assembly").value, ASSEMBLY_CHOICES)
   return {
     options: {
-      quantity: readOptionalNumber(form, "quantity"),
+      quantity: readOptionalNumber(read, "quantity"),
+      ...prices,
       // Without assembly the field is disabled and its count is ignored.
       assembledQuantity:
-        getField(form, "assembly").value === "none"
+        assembly === "none"
           ? undefined
-          : readOptionalNumber(form, "assembledQuantity"),
-      assembly: readChoice({ form, name: "assembly" }, ASSEMBLY_CHOICES),
-      surfaceFinish: readChoice(
-        { form, name: "surfaceFinish" },
-        FINISH_CHOICES,
-      ),
-      carrier: readChoice({ form, name: "carrier" }, CARRIER_CHOICES),
-      shippingCost: readOptionalNumber(form, "shippingCost"),
-      shippingWeightKg: readOptionalNumber(form, "shippingWeightKg"),
-      unresolvedParts:
-        excludeField instanceof HTMLInputElement && excludeField.checked
-          ? "exclude"
-          : "error",
+          : readOptionalNumber(read, "assembledQuantity"),
+      assembly,
+      surfaceFinish: readChoice(read("surfaceFinish").value, FINISH_CHOICES),
+      carrier: readChoice(read("carrier").value, CARRIER_CHOICES),
+      shippingWeightKg: readOptionalNumber(read, "shippingWeightKg"),
+      unresolvedParts: read("excludeUnresolved").checked ? "exclude" : "error",
     },
     board: {
-      material: readChoice({ form, name: "material" }, MATERIAL_CHOICES),
-      thicknessMm: readOptionalNumber(form, "thicknessMm"),
+      material: readChoice(read("material").value, MATERIAL_CHOICES),
+      thicknessMm: readOptionalNumber(read, "thicknessMm"),
     },
   }
 }
+
+/** Read the order options from the page's form. */
+export const readOrderForm = (form: HTMLFormElement) =>
+  readOrderFields((name) => getField(form, name))
