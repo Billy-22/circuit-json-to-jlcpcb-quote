@@ -9,7 +9,7 @@
  *   https://jlcpcb.com/capabilities/flex-pcb-capabilities
  * - "quoted": read off a live JLCPCB quote page (4 layers, 144.5x82mm,
  *   5 pcs, 5 assembled, economic PCBA, 2026-11-10)
- * - "calibrated": fitted to tscircuit's own shipped orders (Y45, Y63) and
+ * - "calibrated": fitted to calculator samples, shipped orders and
  *   supplement notices, see tscircuit/jlcpcb-manufacturing-specs
  *   datasets/jlcpcb
  * - "heuristic": approximation with no primary source yet. These carry a wide
@@ -30,6 +30,18 @@ export const orderDefaults = {
 } as const
 
 export const fabricationPrices = {
+  /**
+   * Calibrated from https://cart.jlcpcb.com/quote, Panel by Customer,
+   * green 1.6 mm FR4, HASL. USD per extra design, once per order.
+   * Keep fractional cents until the entire panel charge is rounded.
+   */
+  panelPricing: new Map<
+    LayerCount,
+    { engineering: number; perM2: number; perExtraDesign: number }
+  >([
+    [2, { engineering: 4, perM2: 97, perExtraDesign: 4.06 }],
+    [4, { engineering: 25, perM2: 123.2, perExtraDesign: 16.5413 }],
+  ]),
   /** Special offers apply up to this side length and these quantities */
   specialOfferMaxSideMm: 100,
   specialOffer5PcsMaxQuantity: 5,

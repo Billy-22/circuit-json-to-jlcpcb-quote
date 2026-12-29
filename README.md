@@ -65,18 +65,30 @@ Omitting the count keeps single-board prices and records
 and warnings identify that assumption. Enter 1 to confirm a single design.
 For example, ten copies of a panel with six positions
 and three designs use `quantity: 10, assembledQuantity: 2, panelDesigns: 3`.
-The assembly fee applies once per extra design. No PCB panel rate is
-inferred from the board dimensions or from another order. Supply
-`pcbPanelFee` for the entire order, excluding assembly. This requires at
-least two distinct designs. Leave it unset if unknown. Use zero only for
-a confirmed zero charge. Quoted PCB prices and shipping costs must be
-non-negative whole cents expressed in USD. Unit prices in the BOM can
-still have sub-cent precision.
+The estimator calculates assembly and fabrication panel fees separately.
+Both apply once per additional design across the order.
 
-When the size and quantity qualify for a modeled special offer, a panel
-with multiple designs uses that price provisionally. The estimator cannot
-determine eligibility. Supply `pcbBaseCost` for the quoted engineering
-and rigid boards combined, before panel fees, finish and review charges.
+For customer panels, start with just the design count. The automatic PCB
+estimate covers 5 or 10 panels, 2–10 distinct designs, 2 or 4 layers,
+1.6 mm FR4, each side 20–100 mm, and leaded or lead-free HASL. It assumes
+standard green boards, standard copper and normal turnaround. It excludes
+expedite fees. The limits describe the model's coverage.
+
+The [JLCPCB calculator](https://cart.jlcpcb.com/quote) showed engineering
+and area charges instead of a special offer for the sampled panels.
+For example, five 100 × 100 mm panels with three designs showed panel
+fees of $8.12 for two layers and $33.08 for four. The model interpolates
+between samples and rounds the panel fee once per order. Rates can change.
+
+If you have a quote, `pcbPanelFee` overrides the entire fabrication panel
+fee, excluding assembly. Enter zero only for a confirmed waiver.
+`pcbBaseCost` overrides engineering plus rigid boards, before panel fees,
+finish and review charges. Either override works independently.
+Use non-negative USD amounts in whole cents. BOM unit prices may use
+sub-cent precision.
+
+Outside the supported range, any modeled special offer for multiple
+designs remains provisional until the base price is supplied.
 
 An unknown panel charge or uncertain offer sets `partial: true` on the
 quote, summary and carrier options. The amounts are provisional, including
@@ -203,7 +215,7 @@ Each line item carries a confidence:
 
 - `published`: taken from JLCPCB's help pages.
 - `quoted`: read off a live JLCPCB quote page.
-- `calibrated`: fitted to tscircuit's own shipped orders.
+- `calibrated`: fitted to calculator samples or shipped orders.
 - `heuristic`: an approximation with a wide low/high range. Bare-PCB prices
   for 1-2 layer boards over 100x100mm, more than 5 pieces, 6+ layers, ENIG
   and all flex boards are heuristic today.

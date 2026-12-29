@@ -92,7 +92,9 @@ export const estimateJlcpcbQuote = (order: {
     pcbPanelFee: options.pcbPanelFee,
     pcbBaseCost: options.pcbBaseCost,
   })
-  const missingPanelFee = panelDesigns > 1 && options.pcbPanelFee === undefined
+  const missingPanelFee =
+    panelDesigns > 1 &&
+    !fabrication.lineItems.some((item) => item.key === "pcb_panel")
   const { unconfirmedSpecialOffer } = fabrication
   const partial = missingPanelFee || unconfirmedSpecialOffer || excludedParts
   const review = estimateAdditionalFees({

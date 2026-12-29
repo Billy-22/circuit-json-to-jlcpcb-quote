@@ -54,6 +54,23 @@ const estimateFlexBoard = (order: BarePcbOrder): QuoteLineItem[] => {
   return lineItems
 }
 
+// Limit interpolation to the sampled panel sizes, counts and finishes.
+const getPanelPricing = (order: BarePcbOrder) => {
+  const { features, quantity, panelDesigns, surfaceFinish } = order
+  if (
+    features.material !== "fr4" ||
+    surfaceFinish === "enig" ||
+    panelDesigns < 2 ||
+    panelDesigns > 10 ||
+    (quantity !== 5 && quantity !== 10) ||
+    Math.min(features.widthMm, features.heightMm) < 20 ||
+    Math.max(features.widthMm, features.heightMm) > 100
+  ) {
+    return undefined
+  }
+  return fabricationPrices.panelPricing.get(features.numLayers)
+}
+
 const getSpecialOffer = (order: BarePcbOrder): number | undefined => {
   const { features, quantity } = order
   const fitsSpecialOffer =
@@ -69,7 +86,10 @@ const getSpecialOffer = (order: BarePcbOrder): number | undefined => {
   return undefined
 }
 
-const estimateRigidBoard = (order: BarePcbOrder): QuoteLineItem => {
+const estimateRigidBoard = (
+  order: BarePcbOrder,
+  panel: ReturnType<typeof getPanelPricing>,
+): QuoteLineItem => {
   const { features, quantity } = order
   const layers = features.numLayers
   if (order.pcbBaseCost !== undefined) {
@@ -79,6 +99,18 @@ const estimateRigidBoard = (order: BarePcbOrder): QuoteLineItem => {
       label: "Quoted engineering and bare boards",
       cost: order.pcbBaseCost,
       confidence: "quoted",
+    })
+  }
+  if (panel) {
+    // The calculator displays board area charges in ten-cent increments.
+    const areaMm2 = features.widthMm * features.heightMm * quantity
+    const board = Math.ceil((areaMm2 * panel.perM2) / 100_000) / 10
+    return createQuoteLineItem({
+      category: "fabrication",
+      key: "pcb_base",
+      label: `${layers}-layer FR4, ${quantity} panels, engineering fee + boards`,
+      cost: panel.engineering + board,
+      confidence: "calibrated",
     })
   }
   const specialOffer = getSpecialOffer(order)
@@ -168,6 +200,7 @@ export const estimateBarePcb = (
   order: BarePcbOrder,
 ): QuoteSection & { boardCost: number; unconfirmedSpecialOffer: boolean } => {
   const { features } = order
+  const panel = getPanelPricing(order)
   const lineItems: QuoteLineItem[] = []
   if (features.material === "flex") {
     if (order.pcbBaseCost !== undefined) {
@@ -180,7 +213,7 @@ export const estimateBarePcb = (
         `No JLCPCB price for ${features.thicknessMm}mm FR4; only ${fabricationPrices.pricedRigidThicknessMm}mm is priced`,
       )
     }
-    lineItems.push(estimateRigidBoard(order))
+    lineItems.push(estimateRigidBoard(order, panel))
   }
   if (order.pcbPanelFee !== undefined) {
     lineItems.push(
@@ -190,6 +223,16 @@ export const estimateBarePcb = (
         label: "Quoted PCB panel fee (entire order)",
         cost: order.pcbPanelFee,
         confidence: "quoted",
+      }),
+    )
+  } else if (panel) {
+    lineItems.push(
+      createQuoteLineItem({
+        category: "fabrication",
+        key: "pcb_panel",
+        label: `Estimated PCB panel fee (${order.panelDesigns - 1} additional designs)`,
+        cost: panel.perExtraDesign * (order.panelDesigns - 1),
+        confidence: "calibrated",
       }),
     )
   }
@@ -210,6 +253,7 @@ export const estimateBarePcb = (
     )
   }
   const unconfirmedSpecialOffer =
+    !panel &&
     order.panelDesigns > 1 &&
     features.material === "fr4" &&
     order.pcbBaseCost === undefined &&

@@ -36,7 +36,7 @@ test("four Economic designs add three panel fees once per order", () => {
   )
   assert.equal(Math.round((four.assemblyTotal - one.assemblyTotal) * 100), 2472)
   assert.equal(four.summary.grandTotal.total, four.grandTotal)
-  assert.equal(four.fabricationTotal, one.fabricationTotal)
+  assert.equal(four.fabricationTotal, 77.57)
   const partial = quote({ panelDesigns: 4, assembledQuantity: 2 })
   assert.equal(
     partial.lineItems.find((item) => item.key === "panel_designs")?.cost,
@@ -72,7 +72,7 @@ test("single designs preserve pricing and bare panels have no assembly fee", () 
   }
   const bare = quote({ assembly: "none", panelDesigns: 4 })
   assert.equal(bare.assemblyTotal, 0)
-  assert.equal(bare.fabricationTotal, 8.05)
+  assert.equal(bare.fabricationTotal, 77.57)
 })
 
 test("invalid design counts are rejected", () => {
@@ -81,10 +81,75 @@ test("invalid design counts are rejected", () => {
   }
 })
 
-test("Board dimensions alone never supply a surcharge or prove eligibility", () => {
-  const result = quote({ panelDesigns: 4 })
+test("customer panels use calculator rates once per order", () => {
+  for (const [numLayers, quantity, designs, base, fee] of [
+    [2, 5, 2, 8.9, 4.06],
+    [2, 10, 4, 13.7, 12.18],
+    [4, 5, 3, 31.2, 33.08],
+    [4, 5, 5, 31.2, 66.17],
+    [4, 10, 7, 37.4, 99.25],
+    [4, 5, 10, 31.2, 148.87],
+  ] as const) {
+    const result = estimateJlcpcbQuote({
+      features: createBoardFeatures({ numLayers, widthMm: 100, heightMm: 100 }),
+      bom: [],
+      options: { quantity, panelDesigns: designs, assembly: "none" },
+    })
+    assert.deepEqual(
+      result.fabricationLineItems.slice(0, 2).map((item) => item.cost),
+      [base, fee],
+    )
+    assert.equal(result.fabricationLineItems[1]?.confidence, "calibrated")
+    assert.ok(!result.partial && !result.summary.partial)
+    assert.ok(result.shippingOptions.every((item) => !item.partial))
+  }
+})
+
+test("manual panel prices override only the supplied amount", () => {
+  const waived = quote({ panelDesigns: 4, pcbPanelFee: 0 })
+  assert.equal(waived.fabricationTotal, 27.95)
+  const base = quote({ panelDesigns: 4, pcbBaseCost: 12 })
+  assert.equal(base.fabricationTotal, 62.67)
+  assert.ok(!waived.partial && !base.partial)
+})
+
+test("panels outside the sampled range still flag missing fees", () => {
+  for (const options of [
+    { panelDesigns: 11 },
+    { quantity: 15 },
+    { surfaceFinish: "enig" },
+  ] as const) {
+    const result = quote({ panelDesigns: 2, ...options })
+    assert.ok(result.partial && result.summary.missingPanelFee)
+  }
+})
+
+test("panel pricing stays within the calibrated sizes and layers", () => {
+  for (const features of [
+    { widthMm: 19 },
+    { heightMm: 101 },
+    { numLayers: 6 },
+    { material: "flex", numLayers: 2 },
+  ] as const) {
+    const result = estimateJlcpcbQuote({
+      features: createBoardFeatures(features),
+      bom: [],
+      options: {
+        quantity: 5,
+        panelDesigns: 3,
+        assembly: "none",
+        surfaceFinish: "hasl_leaded",
+      },
+    })
+    assert.ok(result.partial && result.summary.missingPanelFee)
+    assert.ok(!result.lineItems.some((item) => item.key === "pcb_panel"))
+  }
+})
+
+test("unsupported panel quantities keep the offer provisional", () => {
+  const result = quote({ panelDesigns: 4, quantity: 6 })
   assert.equal(result.order.panelDesigns, 4)
-  assert.equal(result.fabricationTotal, 8.05)
+  assert.equal(result.fabricationTotal, 16.05)
   assert.ok(!result.lineItems.some((item) => item.key === "pcb_panel"))
   assert.ok(result.summary.unconfirmedSpecialOffer)
   assert.ok(result.summary.missingPanelFee)
@@ -93,7 +158,7 @@ test("Board dimensions alone never supply a surcharge or prove eligibility", () 
 
 test("partial labels follow both uncertainties through all carrier totals", () => {
   for (const options of [{}, { pcbPanelFee: 12 }, { pcbBaseCost: 21 }]) {
-    const result = quote({ panelDesigns: 3, ...options })
+    const result = quote({ quantity: 6, panelDesigns: 3, ...options })
     assert.ok(result.partial && result.summary.partial)
     assert.ok(result.shippingOptions.every((item) => item.partial))
     assert.equal(!!result.summary.missingPanelFee, !("pcbPanelFee" in options))
