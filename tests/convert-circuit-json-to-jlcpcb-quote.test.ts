@@ -658,9 +658,12 @@ test("the quote for a board, as returned to callers such as the CLI", async () =
         "assembledQuantity": 5,
         "assembly": "economic",
         "carrier": "dhl",
+        "panelDesigns": 1,
+        "panelDesignsAssumed": true,
         "quantity": 5,
         "surfaceFinish": "hasl_lead_free",
       },
+      "partial": true,
       "priceTableVersion": "2026-12-22",
       "shippingOptions": [
         {
@@ -709,6 +712,7 @@ test("the quote for a board, as returned to callers such as the CLI", async () =
           ],
           "lowGrandTotal": 79.59,
           "lowTotal": 46.81,
+          "partial": true,
           "service": "DHL Express (DDP)",
           "total": 57.74,
           "weightKg": 0.258,
@@ -759,21 +763,24 @@ test("the quote for a board, as returned to callers such as the CLI", async () =
           ],
           "lowGrandTotal": 69.85,
           "lowTotal": 37.07,
+          "partial": true,
           "service": "UPS Express Saver (DDP)",
           "total": 45.15,
           "weightKg": 0.258,
         },
       ],
       "summary": {
+        "excludedParts": true,
         "grandTotal": {
           "highTotal": 106.01,
           "key": "grand_total",
-          "label": "Grand total",
+          "label": "Partial total (excludes parts) (one design assumed)",
           "lowTotal": 79.59,
           "perBoard": 18.2,
           "perBoardUnit": "assembled_board",
           "total": 91.02,
         },
+        "partial": true,
         "rows": [
           {
             "highTotal": 13.35,
@@ -797,7 +804,7 @@ test("the quote for a board, as returned to callers such as the CLI", async () =
           {
             "highTotal": 14.82,
             "key": "assembly",
-            "label": "Assembly, Economic PCBA",
+            "label": "Partial assembly, Economic PCBA",
             "lowTotal": 14.82,
             "perBoard": 2.96,
             "perBoardUnit": "assembled_board",
@@ -806,7 +813,7 @@ test("the quote for a board, as returned to callers such as the CLI", async () =
           {
             "highTotal": 5.51,
             "key": "parts",
-            "label": "Parts",
+            "label": "Partial parts cost",
             "lowTotal": 4.51,
             "note": "Parts for 5 boards (2 unique)",
             "perBoard": 1,
@@ -860,6 +867,8 @@ test("the quote for a board, as returned to callers such as the CLI", async () =
         "C2: no JLCPCB part with that rating and package; left out of assembly and parts cost",
         "D1: no JLCPCB part number; left out of assembly and parts cost",
         "J1: no JLCPCB part number; left out of assembly and parts cost",
+        "Assuming one design per panel. Specify the distinct design count for mixed panels.",
+        "Partial quote. Excluded unresolved BOM lines: 5.",
       ],
     }
   `)

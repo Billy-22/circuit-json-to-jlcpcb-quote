@@ -64,7 +64,7 @@ const formatAssemblyOption = (
   return [
     "",
     formatHeading({
-      title,
+      title: quote.summary.excludedParts ? `${title} (partial)` : title,
       total: option.total,
       note: `${formatUsd(option.perBoard)} per board${isSelected ? "  <- used in the total" : ""}`,
     }),
@@ -90,7 +90,7 @@ const formatShippingOption = (
   formatHeading({
     title: `Shipping and taxes, ${option.service}`,
     total: option.total,
-    note: `grand total ${formatUsd(option.grandTotal)}${option.carrier === quote.order.carrier ? "  <- used in the grand total" : ""}`,
+    note: `${quote.summary.grandTotal.label.toLowerCase()} ${formatUsd(option.grandTotal)}${option.carrier === quote.order.carrier ? "  <- selected" : ""}`,
   }),
   ...option.lineItems.map(formatLineItem),
 ]
@@ -124,6 +124,9 @@ export const formatJlcpcbQuote = (quote: JlcpcbQuote): string => {
   const vias = features.smallestVia
     ? `Vias: ${features.viaCount}, smallest ${features.smallestVia.holeDiameterMm}/${features.smallestVia.padDiameterMm} mm`
     : "Vias: none"
+  const partialPcb =
+    quote.summary.missingPanelFee || quote.summary.unconfirmedSpecialOffer
+  const assumption = order.panelDesignsAssumed ? " (ONE DESIGN ASSUMED)" : ""
   const totalNote =
     order.assembly === "none"
       ? "fabrication + additional fees"
@@ -138,7 +141,7 @@ export const formatJlcpcbQuote = (quote: JlcpcbQuote): string => {
     "DETAILS",
     "",
     formatHeading({
-      title: `Board fabrication (${order.quantity} boards)`,
+      title: `${partialPcb ? "Partial board fabrication" : "Board fabrication"} (${order.quantity} boards)`,
       total: quote.fabricationTotal,
       note: `${formatUsd(quote.fabricationPerBoard)} per board`,
     }),
@@ -150,7 +153,7 @@ export const formatJlcpcbQuote = (quote: JlcpcbQuote): string => {
     ),
     "",
     formatHeading({
-      title: "MERCHANDISE TOTAL",
+      title: `${quote.partial ? "PARTIAL " : ""}MERCHANDISE TOTAL${assumption}`,
       total: quote.total,
       note: `${totalNote}  (range ${formatUsd(quote.lowTotal)} to ${formatUsd(quote.highTotal)})`,
     }),
@@ -159,7 +162,7 @@ export const formatJlcpcbQuote = (quote: JlcpcbQuote): string => {
     ),
     "",
     formatHeading({
-      title: "GRAND TOTAL",
+      title: quote.summary.grandTotal.label.toUpperCase(),
       total: quote.grandTotal,
       note: `merchandise + shipping and taxes, ${quote.order.carrier.toUpperCase()}  (range ${formatUsd(quote.lowGrandTotal)} to ${formatUsd(quote.highGrandTotal)})`,
     }),

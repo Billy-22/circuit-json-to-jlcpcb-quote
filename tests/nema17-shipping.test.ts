@@ -40,7 +40,7 @@ test("tsci quote estimate --quantity 100 --assembled 100 on the NEMA17 driver", 
       Duty and tax disbursement fee                            $7.52     $0.08 / assembled board
       Sales tax (8.625% of merchandise)                       $28.43     $0.28 / assembled board
       ------------------------------------------------------------------------------------------
-      Grand total                                            $559.63     $5.60 / assembled board
+      Grand total (one design assumed)                       $559.63     $5.60 / assembled board
                                           (range $503.22 to $625.03)
 
       Shipping and taxes assume delivery to the United States with duties paid: 35% import duties and 8.625% sales tax (the rate on tscircuit's orders; it depends on the delivery address). Other destinations are not modelled."
