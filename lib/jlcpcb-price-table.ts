@@ -9,7 +9,7 @@
  *   https://jlcpcb.com/capabilities/flex-pcb-capabilities
  * - "quoted": read off a live JLCPCB quote page (4 layers, 144.5x82mm,
  *   5 pcs, 5 assembled, economic PCBA, 2026-11-10)
- * - "calibrated": fitted to tscircuit's own shipped orders (Y45, Y63) and
+ * - "calibrated": fitted to calculator samples, shipped orders and
  *   supplement notices, see tscircuit/jlcpcb-manufacturing-specs
  *   datasets/jlcpcb
  * - "heuristic": approximation with no primary source yet. These carry a wide
@@ -30,6 +30,56 @@ export const orderDefaults = {
 } as const
 
 export const fabricationPrices = {
+  /**
+   * https://cart.jlcpcb.com/quote, Panel by Customer, green 1.6 mm FR4,
+   * HASL. Panel is the entire order fee for 2 through 10 distinct designs.
+   * Board samples pair total ordered area (mm²) with the Board line (USD).
+   */
+  panelPricing: new Map<
+    LayerCount,
+    {
+      engineering: number
+      panelFees: number[]
+      boards: [areaMm2: number, usd: number][]
+    }
+  >([
+    [
+      2,
+      {
+        engineering: 4,
+        panelFees: [4.06, 8.12, 12.18, 16.24, 20.3, 24.36, 28.42, 32.48, 36.54],
+        boards: [
+          [2_000, 0.2],
+          [4_000, 0.4],
+          [15_360, 1.5],
+          [24_000, 2.4],
+          [30_720, 3],
+          [48_000, 4.7],
+          [50_000, 4.9],
+          [100_000, 9.7],
+        ],
+      },
+    ],
+    [
+      4,
+      {
+        engineering: 25,
+        panelFees: [
+          16.54, 33.08, 49.62, 66.17, 82.71, 99.25, 115.79, 132.33, 148.87,
+        ],
+        boards: [
+          [2_000, 0.3],
+          [4_000, 0.5],
+          [15_360, 1.9],
+          [24_000, 3],
+          [30_720, 3.8],
+          [48_000, 6],
+          [50_000, 6.2],
+          [100_000, 12.4],
+        ],
+      },
+    ],
+  ]),
   /** Special offers apply up to this side length and these quantities */
   specialOfferMaxSideMm: 100,
   specialOffer5PcsMaxQuantity: 5,

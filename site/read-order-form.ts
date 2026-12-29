@@ -26,8 +26,6 @@ export type OrderFieldName =
   | "quantity"
   | "assembledQuantity"
   | "panelDesigns"
-  | "pcbPanelFee"
-  | "pcbBaseCost"
   | "assembly"
   | "surfaceFinish"
   | "carrier"
@@ -72,18 +70,16 @@ const readChoice = <Choice extends string>(
 export const readOrderFields = (
   read: ReadField,
 ): { options: JlcpcbQuoteOptions; board: BoardOrderForm } => {
-  const prices = {
+  const quoteOptions = {
     shippingCost: readOptionalNumber(read, "shippingCost"),
     panelDesigns: readOptionalNumber(read, "panelDesigns"),
-    pcbPanelFee: readOptionalNumber(read, "pcbPanelFee"),
-    pcbBaseCost: readOptionalNumber(read, "pcbBaseCost"),
   }
-  validateQuoteOptions(prices)
+  validateQuoteOptions(quoteOptions)
   const assembly = readChoice(read("assembly").value, ASSEMBLY_CHOICES)
   return {
     options: {
       quantity: readOptionalNumber(read, "quantity"),
-      ...prices,
+      ...quoteOptions,
       // Without assembly the field is disabled and its count is ignored.
       assembledQuantity:
         assembly === "none"

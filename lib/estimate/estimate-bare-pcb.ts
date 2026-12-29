@@ -13,8 +13,6 @@ interface BarePcbOrder {
   surfaceFinish: SurfaceFinish
   confirmProductionFile: boolean
   panelDesigns: number
-  pcbPanelFee?: number
-  pcbBaseCost?: number
 }
 
 export const getOrderedAreaM2 = (
@@ -54,6 +52,36 @@ const estimateFlexBoard = (order: BarePcbOrder): QuoteLineItem[] => {
   return lineItems
 }
 
+// Limit interpolation to the sampled panel sizes, counts and finishes.
+const getPanelPricing = (order: BarePcbOrder) => {
+  const { features, quantity, panelDesigns, surfaceFinish } = order
+  if (
+    features.material !== "fr4" ||
+    surfaceFinish === "enig" ||
+    panelDesigns < 2 ||
+    (quantity !== 5 && quantity !== 10) ||
+    Math.min(features.widthMm, features.heightMm) < 20 ||
+    Math.max(features.widthMm, features.heightMm) > 100
+  ) {
+    return undefined
+  }
+  const rates = fabricationPrices.panelPricing.get(features.numLayers)
+  if (!rates) return undefined
+  const fee = rates.panelFees[panelDesigns - 2]
+  if (fee === undefined) return undefined
+
+  const area = features.widthMm * features.heightMm * quantity
+  const upper = rates.boards.find(([mm2]) => mm2 >= area)
+  const lower = rates.boards.findLast(([mm2]) => mm2 <= area)
+  if (!upper || !lower) return undefined
+  if (upper === lower) {
+    return { base: rates.engineering + upper[1], fee, interpolated: false }
+  }
+  const fraction = (area - lower[0]) / (upper[0] - lower[0])
+  const board = lower[1] + fraction * (upper[1] - lower[1])
+  return { base: rates.engineering + board, fee, interpolated: true }
+}
+
 const getSpecialOffer = (order: BarePcbOrder): number | undefined => {
   const { features, quantity } = order
   const fitsSpecialOffer =
@@ -69,16 +97,19 @@ const getSpecialOffer = (order: BarePcbOrder): number | undefined => {
   return undefined
 }
 
-const estimateRigidBoard = (order: BarePcbOrder): QuoteLineItem => {
+const estimateRigidBoard = (
+  order: BarePcbOrder,
+  panel: ReturnType<typeof getPanelPricing>,
+): QuoteLineItem => {
   const { features, quantity } = order
   const layers = features.numLayers
-  if (order.pcbBaseCost !== undefined) {
+  if (panel) {
     return createQuoteLineItem({
       category: "fabrication",
       key: "pcb_base",
-      label: "Quoted engineering and bare boards",
-      cost: order.pcbBaseCost,
-      confidence: "quoted",
+      label: `${layers}-layer FR4, ${quantity} panels, engineering fee + boards`,
+      cost: panel.base,
+      confidence: panel.interpolated ? "calibrated" : "quoted",
     })
   }
   const specialOffer = getSpecialOffer(order)
@@ -168,11 +199,9 @@ export const estimateBarePcb = (
   order: BarePcbOrder,
 ): QuoteSection & { boardCost: number; unconfirmedSpecialOffer: boolean } => {
   const { features } = order
+  const panel = getPanelPricing(order)
   const lineItems: QuoteLineItem[] = []
   if (features.material === "flex") {
-    if (order.pcbBaseCost !== undefined) {
-      throw new Error("Quoted PCB base cost requires a rigid board")
-    }
     lineItems.push(...estimateFlexBoard(order))
   } else {
     if (features.thicknessMm !== fabricationPrices.pricedRigidThicknessMm) {
@@ -180,15 +209,15 @@ export const estimateBarePcb = (
         `No JLCPCB price for ${features.thicknessMm}mm FR4; only ${fabricationPrices.pricedRigidThicknessMm}mm is priced`,
       )
     }
-    lineItems.push(estimateRigidBoard(order))
+    lineItems.push(estimateRigidBoard(order, panel))
   }
-  if (order.pcbPanelFee !== undefined) {
+  if (panel) {
     lineItems.push(
       createQuoteLineItem({
         category: "fabrication",
         key: "pcb_panel",
-        label: "Quoted PCB panel fee (entire order)",
-        cost: order.pcbPanelFee,
+        label: `PCB panel fee (${order.panelDesigns} designs)`,
+        cost: panel.fee,
         confidence: "quoted",
       }),
     )
@@ -210,9 +239,9 @@ export const estimateBarePcb = (
     )
   }
   const unconfirmedSpecialOffer =
+    !panel &&
     order.panelDesigns > 1 &&
     features.material === "fr4" &&
-    order.pcbBaseCost === undefined &&
     getSpecialOffer(order) !== undefined
   return { lineItems, warnings: [], boardCost, unconfirmedSpecialOffer }
 }

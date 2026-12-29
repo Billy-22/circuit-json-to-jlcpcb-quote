@@ -38,16 +38,11 @@ const validateUsd = (label: string, amount: number | undefined) => {
 
 /** Validate before any network lookups as well as for direct estimates. */
 export const validateQuoteOptions = (options: JlcpcbQuoteOptions) => {
-  const { panelDesigns = 1, pcbPanelFee } = options
+  const { panelDesigns = 1 } = options
   if (!Number.isSafeInteger(panelDesigns) || panelDesigns < 1) {
     throw new Error("Panel design count must be a positive integer")
   }
-  validateUsd("PCB panel fee", pcbPanelFee)
-  validateUsd("PCB base cost", options.pcbBaseCost)
   validateUsd("Shipping cost", options.shippingCost)
-  if (pcbPanelFee !== undefined && panelDesigns < 2) {
-    throw new Error("A PCB panel fee requires at least two distinct designs")
-  }
   return panelDesigns
 }
 
@@ -89,10 +84,10 @@ export const estimateJlcpcbQuote = (order: {
     surfaceFinish,
     confirmProductionFile: options.confirmProductionFile !== false,
     panelDesigns,
-    pcbPanelFee: options.pcbPanelFee,
-    pcbBaseCost: options.pcbBaseCost,
   })
-  const missingPanelFee = panelDesigns > 1 && options.pcbPanelFee === undefined
+  const missingPanelFee =
+    panelDesigns > 1 &&
+    !fabrication.lineItems.some((item) => item.key === "pcb_panel")
   const { unconfirmedSpecialOffer } = fabrication
   const partial = missingPanelFee || unconfirmedSpecialOffer || excludedParts
   const review = estimateAdditionalFees({
@@ -229,13 +224,11 @@ export const estimateJlcpcbQuote = (order: {
         : []),
       ...(missingPanelFee
         ? [
-            `PCB fabrication excludes the extra charge for ${panelDesigns} different designs. Supply the quoted PCB panel fee to include it.`,
+            `PCB fabrication excludes the extra charge for ${panelDesigns} different designs.`,
           ]
         : []),
       ...(unconfirmedSpecialOffer
-        ? [
-            "Special offer eligibility is unknown for this panel. Supply the quoted engineering and board cost to replace the provisional base price.",
-          ]
+        ? ["Special offer eligibility is unknown for this panel."]
         : []),
       ...review.warnings,
       ...(selectedOption?.warnings ?? []),

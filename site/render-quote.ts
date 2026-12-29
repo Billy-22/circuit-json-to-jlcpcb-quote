@@ -225,5 +225,5 @@ export const renderQuote = (quote: JlcpcbQuote) => `
       .join("")}</div>`,
   })}
   ${renderBom(quote)}
-  <p class="muted footnote">Prices as of ${escapeHtml(quote.priceTableVersion)}, USD. Confidence: <em>published</em> JLCPCB help pages, <em>quoted</em> a live JLCPCB quote, <em>calibrated</em> fitted to real orders, <em>heuristic</em> an approximation.</p>
+  <p class="muted footnote">Prices as of ${escapeHtml(quote.priceTableVersion)}, USD. Confidence: <em>published</em> JLCPCB help pages, <em>quoted</em> a live JLCPCB quote, <em>calibrated</em> fitted to calculator samples or real orders, <em>heuristic</em> an approximation.</p>
 `
