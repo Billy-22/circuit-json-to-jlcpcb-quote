@@ -75,25 +75,18 @@ standard green boards, standard copper and normal turnaround. It excludes
 expedite fees. The limits describe the model's coverage.
 
 The [JLCPCB calculator](https://cart.jlcpcb.com/quote) showed engineering
-and area charges instead of a special offer for the sampled panels.
-For example, five 100 × 100 mm panels with three designs showed panel
-fees of $8.12 for two layers and $33.08 for four. The model interpolates
-between samples and rounds the panel fee once per order. Rates can change.
-
-If you have a quote, `pcbPanelFee` overrides the entire fabrication panel
-fee, excluding assembly. Enter zero only for a confirmed waiver.
-`pcbBaseCost` overrides engineering plus rigid boards, before panel fees,
-finish and review charges. Either override works independently.
-Use non-negative USD amounts in whole cents. BOM unit prices may use
-sub-cent precision.
-
-Outside the supported range, any modeled special offer for multiple
-designs remains provisional until the base price is supplied.
+and board charges instead of a special offer for these customer panels.
+The estimator looks up the full Panel charge by layer and design count.
+For example, five 100 × 100 mm panels with three designs showed $8.12
+for two layers and $33.08 for four. The Board line uses the total ordered
+area. Between sampled areas, the estimator interpolates the board charge
+and labels the base price calibrated. These are offline samples and
+JLCPCB prices can change.
 
 An unknown panel charge or uncertain offer sets `partial: true` on the
 quote, summary and carrier options. The amounts are provisional, including
 duties and taxes. The summary flags `missingPanelFee` and
-`unconfirmedSpecialOffer` identify which inputs are missing.
+`unconfirmedSpecialOffer` identify which costs are uncertain.
 
 ## Shipping and taxes
 

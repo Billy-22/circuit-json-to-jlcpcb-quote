@@ -46,14 +46,6 @@
             <input name="panelDesigns" type="number" min="1" step="1" placeholder="1 assumed" inputmode="numeric" />
             <small>Blank assumes one design. Count each distinct design once.</small>
           </label>
-          <label>Quoted PCB panel fee (USD)
-            <input name="pcbPanelFee" type="number" min="0" step="0.01" placeholder="estimated where supported" />
-            <small>Optional override for multiple designs. Excludes assembly. Enter 0 only if confirmed free.</small>
-          </label>
-          <label>Quoted rigid PCB base (USD)
-            <input name="pcbBaseCost" type="number" min="0" step="0.01" placeholder="estimated" />
-            <small>Engineering plus boards for the order, before panel, finish and review fees.</small>
-          </label>
           <label>Assembled boards
             <input name="assembledQuantity" type="number" min="1" max="5" step="1" value="2" inputmode="numeric" />
             <small>At most the PCB quantity; the rest stay bare</small>

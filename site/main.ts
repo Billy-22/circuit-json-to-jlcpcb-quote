@@ -142,17 +142,10 @@ const runQuote = async () => {
   }
 }
 
-// These are order totals. A new design, quantity or stackup needs a new quote.
-const clearPcbPrices = () => {
-  getFormInput("pcbPanelFee").value = ""
-  getFormInput("pcbBaseCost").value = ""
-}
-
 let fileLoadId = 0
 const loadFiles = async (fileList: FileList | null) => {
   if (!fileList || fileList.length === 0) return
   if (quoteInput) {
-    clearPcbPrices()
     getFormInput("panelDesigns").value = ""
   }
   quoteRunId++
@@ -197,17 +190,7 @@ dropZone.addEventListener("drop", (event) => {
   dropZone.classList.remove("dragging")
   void loadFiles(event.dataTransfer?.files ?? null)
 })
-orderForm.addEventListener("change", (event) => {
-  const target = event.target
-  if (
-    (target instanceof HTMLInputElement ||
-      target instanceof HTMLSelectElement) &&
-    ["quantity", "panelDesigns", "material", "thicknessMm"].includes(
-      target.name,
-    )
-  ) {
-    clearPcbPrices()
-  }
+orderForm.addEventListener("change", () => {
   void runQuote()
 })
 orderForm.addEventListener("submit", (event) => {

@@ -47,10 +47,6 @@ export interface PartLookupProgress {
 export interface JlcpcbQuoteOptions {
   /** Distinct designs per panel as counted by JLCPCB. Default 1. */
   panelDesigns?: number
-  /** Quoted PCB panel surcharge for the whole order, excluding PCBA. */
-  pcbPanelFee?: number
-  /** Quoted rigid PCB engineering + board amount, before all surcharges. */
-  pcbBaseCost?: number
   /** Bare PCBs ordered. Default 5. */
   quantity?: number
   /**

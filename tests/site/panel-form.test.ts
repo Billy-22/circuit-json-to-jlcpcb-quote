@@ -25,7 +25,7 @@ const read = (fields: OrderFields) =>
     }
   }).options
 
-test("web panel controls distinguish missing prices from quoted zero", () => {
+test("web form reads the distinct panel design count", () => {
   const fields: OrderFields = new Map()
   assert.equal(read(fields).unresolvedParts, "exclude")
   fields.set("assembly", "none")
@@ -33,22 +33,10 @@ test("web panel controls distinguish missing prices from quoted zero", () => {
   fields.set("assembly", "economic")
   assert.equal(read(fields).assembly, "economic")
   assert.equal(read(fields).panelDesigns, undefined)
-  assert.equal(read(fields).pcbPanelFee, undefined)
-  assert.equal(read(fields).pcbBaseCost, undefined)
   fields.set("panelDesigns", "1")
   assert.equal(read(fields).panelDesigns, 1)
-  fields.set("panelDesigns", "")
-  fields.set("pcbPanelFee", "0")
-  assert.throws(() => read(fields), /two distinct/)
-  fields.set("panelDesigns", "1")
-  assert.throws(() => read(fields), /two distinct/)
   fields.set("panelDesigns", "4")
-  assert.equal(read(fields).pcbPanelFee, 0)
-  fields.set("pcbPanelFee", "0.001")
-  assert.throws(() => read(fields), /whole cents/)
-  fields.set("pcbPanelFee", "15.75")
-  fields.set("pcbBaseCost", "20.50")
   assert.equal(read(fields).panelDesigns, 4)
-  assert.equal(read(fields).pcbPanelFee, 15.75)
-  assert.equal(read(fields).pcbBaseCost, 20.5)
+  fields.set("panelDesigns", "1.5")
+  assert.throws(() => read(fields), /positive integer/)
 })

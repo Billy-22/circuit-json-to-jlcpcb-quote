@@ -13,8 +13,6 @@ interface BarePcbOrder {
   surfaceFinish: SurfaceFinish
   confirmProductionFile: boolean
   panelDesigns: number
-  pcbPanelFee?: number
-  pcbBaseCost?: number
 }
 
 export const getOrderedAreaM2 = (
@@ -61,14 +59,27 @@ const getPanelPricing = (order: BarePcbOrder) => {
     features.material !== "fr4" ||
     surfaceFinish === "enig" ||
     panelDesigns < 2 ||
-    panelDesigns > 10 ||
     (quantity !== 5 && quantity !== 10) ||
     Math.min(features.widthMm, features.heightMm) < 20 ||
     Math.max(features.widthMm, features.heightMm) > 100
   ) {
     return undefined
   }
-  return fabricationPrices.panelPricing.get(features.numLayers)
+  const rates = fabricationPrices.panelPricing.get(features.numLayers)
+  if (!rates) return undefined
+  const fee = rates.panelFees[panelDesigns - 2]
+  if (fee === undefined) return undefined
+
+  const area = features.widthMm * features.heightMm * quantity
+  const upper = rates.boards.find(([mm2]) => mm2 >= area)
+  const lower = rates.boards.findLast(([mm2]) => mm2 <= area)
+  if (!upper || !lower) return undefined
+  if (upper === lower) {
+    return { base: rates.engineering + upper[1], fee, interpolated: false }
+  }
+  const fraction = (area - lower[0]) / (upper[0] - lower[0])
+  const board = lower[1] + fraction * (upper[1] - lower[1])
+  return { base: rates.engineering + board, fee, interpolated: true }
 }
 
 const getSpecialOffer = (order: BarePcbOrder): number | undefined => {
@@ -92,25 +103,13 @@ const estimateRigidBoard = (
 ): QuoteLineItem => {
   const { features, quantity } = order
   const layers = features.numLayers
-  if (order.pcbBaseCost !== undefined) {
-    return createQuoteLineItem({
-      category: "fabrication",
-      key: "pcb_base",
-      label: "Quoted engineering and bare boards",
-      cost: order.pcbBaseCost,
-      confidence: "quoted",
-    })
-  }
   if (panel) {
-    // The calculator displays board area charges in ten-cent increments.
-    const areaMm2 = features.widthMm * features.heightMm * quantity
-    const board = Math.ceil((areaMm2 * panel.perM2) / 100_000) / 10
     return createQuoteLineItem({
       category: "fabrication",
       key: "pcb_base",
       label: `${layers}-layer FR4, ${quantity} panels, engineering fee + boards`,
-      cost: panel.engineering + board,
-      confidence: "calibrated",
+      cost: panel.base,
+      confidence: panel.interpolated ? "calibrated" : "quoted",
     })
   }
   const specialOffer = getSpecialOffer(order)
@@ -203,9 +202,6 @@ export const estimateBarePcb = (
   const panel = getPanelPricing(order)
   const lineItems: QuoteLineItem[] = []
   if (features.material === "flex") {
-    if (order.pcbBaseCost !== undefined) {
-      throw new Error("Quoted PCB base cost requires a rigid board")
-    }
     lineItems.push(...estimateFlexBoard(order))
   } else {
     if (features.thicknessMm !== fabricationPrices.pricedRigidThicknessMm) {
@@ -215,24 +211,14 @@ export const estimateBarePcb = (
     }
     lineItems.push(estimateRigidBoard(order, panel))
   }
-  if (order.pcbPanelFee !== undefined) {
+  if (panel) {
     lineItems.push(
       createQuoteLineItem({
         category: "fabrication",
         key: "pcb_panel",
-        label: "Quoted PCB panel fee (entire order)",
-        cost: order.pcbPanelFee,
+        label: `PCB panel fee (${order.panelDesigns} designs)`,
+        cost: panel.fee,
         confidence: "quoted",
-      }),
-    )
-  } else if (panel) {
-    lineItems.push(
-      createQuoteLineItem({
-        category: "fabrication",
-        key: "pcb_panel",
-        label: `Estimated PCB panel fee (${order.panelDesigns - 1} additional designs)`,
-        cost: panel.perExtraDesign * (order.panelDesigns - 1),
-        confidence: "calibrated",
       }),
     )
   }
@@ -256,7 +242,6 @@ export const estimateBarePcb = (
     !panel &&
     order.panelDesigns > 1 &&
     features.material === "fr4" &&
-    order.pcbBaseCost === undefined &&
     getSpecialOffer(order) !== undefined
   return { lineItems, warnings: [], boardCost, unconfirmedSpecialOffer }
 }

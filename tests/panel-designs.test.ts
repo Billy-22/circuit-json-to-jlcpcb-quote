@@ -99,18 +99,23 @@ test("customer panels use calculator rates once per order", () => {
       result.fabricationLineItems.slice(0, 2).map((item) => item.cost),
       [base, fee],
     )
-    assert.equal(result.fabricationLineItems[1]?.confidence, "calibrated")
+    assert.equal(result.fabricationLineItems[1]?.confidence, "quoted")
     assert.ok(!result.partial && !result.summary.partial)
     assert.ok(result.shippingOptions.every((item) => !item.partial))
   }
 })
 
-test("manual panel prices override only the supplied amount", () => {
-  const waived = quote({ panelDesigns: 4, pcbPanelFee: 0 })
-  assert.equal(waived.fabricationTotal, 27.95)
-  const base = quote({ panelDesigns: 4, pcbBaseCost: 12 })
-  assert.equal(base.fabricationTotal, 62.67)
-  assert.ok(!waived.partial && !base.partial)
+test("only the board charge interpolates between sampled areas", () => {
+  const result = estimateJlcpcbQuote({
+    features: createBoardFeatures({ widthMm: 98, heightMm: 100 }),
+    bom: [],
+    options: { quantity: 5, panelDesigns: 3, assembly: "none" },
+  })
+  const [base, panel] = result.fabricationLineItems
+  assert.equal(base?.cost, 31.1)
+  assert.equal(base?.confidence, "calibrated")
+  assert.equal(panel?.cost, 33.08)
+  assert.equal(panel?.confidence, "quoted")
 })
 
 test("panels outside the sampled range still flag missing fees", () => {
@@ -156,43 +161,34 @@ test("unsupported panel quantities keep the offer provisional", () => {
   assert.equal(result.warnings.length, 2)
 })
 
-test("partial labels follow both uncertainties through all carrier totals", () => {
-  for (const options of [{}, { pcbPanelFee: 12 }, { pcbBaseCost: 21 }]) {
-    const result = quote({ quantity: 6, panelDesigns: 3, ...options })
-    assert.ok(result.partial && result.summary.partial)
-    assert.ok(result.shippingOptions.every((item) => item.partial))
-    assert.equal(!!result.summary.missingPanelFee, !("pcbPanelFee" in options))
-    assert.equal(
-      !!result.summary.unconfirmedSpecialOffer,
-      !("pcbBaseCost" in options),
-    )
-    for (const output of [formatJlcpcbQuote(result), renderQuote(result)]) {
-      assert.doesNotMatch(output, /grand total/i)
-      assert.ok((output.match(/partial total/gi) ?? []).length >= 3)
-    }
+test("partial labels follow missing panel pricing through carrier totals", () => {
+  const result = quote({ quantity: 6, panelDesigns: 3 })
+  assert.ok(result.partial && result.summary.partial)
+  assert.ok(result.shippingOptions.every((item) => item.partial))
+  for (const output of [formatJlcpcbQuote(result), renderQuote(result)]) {
+    assert.doesNotMatch(output, /grand total/i)
+    assert.ok((output.match(/partial total/gi) ?? []).length >= 3)
   }
 })
 
-test("quoted PCB charges apply once and stay separate from assembly", () => {
+test("PCB panel charges apply once and stay separate from assembly", () => {
   const result = quote({
     assembly: "economic",
     surfaceFinish: "hasl_lead_free",
     panelDesigns: 4,
-    pcbBaseCost: 20.5,
-    pcbPanelFee: 15.75,
     confirmPartsPlacement: true,
     confirmProductionFile: true,
   })
   assert.deepEqual(
     result.fabricationLineItems.map(({ key, cost }) => [key, cost]),
     [
-      ["pcb_base", 20.5],
-      ["pcb_panel", 15.75],
+      ["pcb_base", 26.9],
+      ["pcb_panel", 49.62],
       ["lead_free_hasl", 5.3],
       ["confirm_production_file", 1.05],
     ],
   )
-  assert.equal(result.fabricationTotal, 42.6)
+  assert.equal(result.fabricationTotal, 82.87)
   assert.equal(result.summary.grandTotal.total, result.grandTotal)
   assert.ok(!result.partial && !result.summary.partial)
   assert.equal(
@@ -202,64 +198,12 @@ test("quoted PCB charges apply once and stay separate from assembly", () => {
   assert.match(renderQuote(result), /Grand total/)
 })
 
-test("a confirmed offer and zero panel fee are valid even for bare boards", () => {
-  const result = quote({
-    assembly: "none",
-    panelDesigns: 2,
-    pcbPanelFee: 0,
-    pcbBaseCost: 7,
-  })
-  assert.equal(result.fabricationTotal, 8.05)
-  assert.equal(result.assemblyTotal, 0)
-  assert.equal(result.summary.grandTotal.label, "Grand total")
-  assert.ok(!result.partial)
-})
-
-test("reject inconsistent panel inputs instead of returning single-design pricing", () => {
-  for (const panelDesigns of [undefined, 1]) {
-    for (const pcbPanelFee of [0, 15.75]) {
-      assert.throws(() => quote({ panelDesigns, pcbPanelFee }), /two distinct/)
-    }
+test("shipping accepts zero and whole cents only", () => {
+  for (const shippingCost of [0, 0.01, 0.29, 20.5]) {
+    assert.ok(!quote({ shippingCost }).partial)
   }
-  for (const bad of [-1, NaN, Infinity]) {
-    assert.throws(
-      () => quote({ panelDesigns: 2, pcbPanelFee: bad }),
-      /panel fee/,
-    )
-    assert.throws(() => quote({ pcbBaseCost: bad }), /base cost/)
-  }
-})
-
-test("area-priced boards only need the panel fee to resolve panel pricing", () => {
-  const features = createBoardFeatures({ widthMm: 101, heightMm: 100 })
-  const result = estimateJlcpcbQuote({
-    features,
-    bom: [],
-    options: { assembly: "none", panelDesigns: 4, pcbPanelFee: 17 },
-  })
-  assert.equal(result.fabricationLineItems[0]?.cost, 31.22)
-  assert.equal(result.fabricationLineItems[1]?.cost, 17)
-  assert.ok(!result.partial)
-})
-
-const priceFields = ["pcbPanelFee", "pcbBaseCost", "shippingCost"] as const
-
-const price = (key: (typeof priceFields)[number], amount: number) =>
-  quote({
-    panelDesigns: 4,
-    pcbPanelFee: 0,
-    pcbBaseCost: 20.5,
-    [key]: amount,
-  })
-
-test("quoted dollars allow zero and whole cents, including 0.29", () => {
-  for (const key of priceFields) {
-    for (const amount of [0, 0.01, 0.29, 20.5, 15.75]) {
-      assert.ok(!price(key, amount).partial)
-    }
-    for (const amount of [0.001, 0.005, 1.999, 20.501, 15.759]) {
-      assert.throws(() => price(key, amount), /whole cents/)
-    }
+  for (const shippingCost of [-1, NaN, Infinity, 0.001, 0.005, 1.999]) {
+    assert.throws(() => quote({ shippingCost }), /whole cents/)
   }
 })
 
@@ -276,8 +220,6 @@ test("a priced panel with an unresolved part has incomplete assembly and totals"
     options: {
       assembly: "economic",
       panelDesigns: 4,
-      pcbBaseCost: 20.5,
-      pcbPanelFee: 15.75,
     },
   })
   assert.equal(result.order.assembly, "economic")
