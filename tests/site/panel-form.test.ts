@@ -1,66 +1,54 @@
 import { test } from "bun:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
-import { readOrderForm } from "../../site/read-order-form"
+import {
+  type OrderFieldName,
+  readOrderFields,
+} from "../../site/read-order-form"
+
+const html = readFileSync(
+  new URL("../../site/index.html", import.meta.url),
+  "utf8",
+)
+
+type OrderFields = Map<OrderFieldName, string>
+
+const read = (fields: OrderFields) =>
+  readOrderFields((name) => {
+    const pattern = new RegExp(`<(?:input|select) name="${name}"[^>]*>`)
+    const control = html.match(pattern)
+    assert.ok(control, name)
+    const defaultValue = control[0].match(/value="([^"]+)"/)?.[1] ?? ""
+    return {
+      value: fields.get(name) ?? defaultValue,
+      checked: control[0].includes(" checked"),
+    }
+  }).options
 
 test("web panel controls distinguish missing prices from quoted zero", () => {
-  const html = readFileSync(
-    new URL("../../site/index.html", import.meta.url),
-    "utf8",
-  )
-  const fields = new Map<string, string>()
-  const controls = /<(?:input|select) name="([^"]+)"[^>]*>/g
-  for (const [tag, name] of html.matchAll(controls)) {
-    if (name) fields.set(name, tag.match(/value="([^"]+)"/)?.[1] ?? "")
-  }
-  // Use the page's own field names and defaults in a DOM-free test runner.
-  class Input {
-    value: string
-    constructor(value: string) {
-      this.value = value
-    }
-  }
-  const form = {
-    elements: {
-      namedItem(name: string) {
-        const value = fields.get(name)
-        assert.ok(value !== undefined, name)
-        return new Input(value)
-      },
-    },
-  } as unknown as HTMLFormElement
-  const original = Object.getOwnPropertyDescriptor(
-    globalThis,
-    "HTMLInputElement",
-  )
-  Object.defineProperty(globalThis, "HTMLInputElement", {
-    value: Input,
-    configurable: true,
-  })
-  try {
-    const read = () => readOrderForm(form).options
-    assert.equal(read().panelDesigns, undefined)
-    assert.equal(read().pcbPanelFee, undefined)
-    assert.equal(read().pcbBaseCost, undefined)
-    fields.set("panelDesigns", "1")
-    assert.equal(read().panelDesigns, 1)
-    fields.set("panelDesigns", "")
-    fields.set("pcbPanelFee", "0")
-    assert.throws(read, /two distinct/)
-    fields.set("panelDesigns", "1")
-    assert.throws(read, /two distinct/)
-    fields.set("panelDesigns", "4")
-    assert.equal(read().pcbPanelFee, 0)
-    fields.set("pcbPanelFee", "0.001")
-    assert.throws(read, /whole cents/)
-    fields.set("pcbPanelFee", "15.75")
-    fields.set("pcbBaseCost", "20.50")
-    assert.equal(read().panelDesigns, 4)
-    assert.equal(read().pcbPanelFee, 15.75)
-    assert.equal(read().pcbBaseCost, 20.5)
-  } finally {
-    if (original)
-      Object.defineProperty(globalThis, "HTMLInputElement", original)
-    else Reflect.deleteProperty(globalThis, "HTMLInputElement")
-  }
+  const fields: OrderFields = new Map()
+  assert.equal(read(fields).unresolvedParts, "exclude")
+  fields.set("assembly", "none")
+  assert.equal(read(fields).assembledQuantity, undefined)
+  fields.set("assembly", "economic")
+  assert.equal(read(fields).assembly, "economic")
+  assert.equal(read(fields).panelDesigns, undefined)
+  assert.equal(read(fields).pcbPanelFee, undefined)
+  assert.equal(read(fields).pcbBaseCost, undefined)
+  fields.set("panelDesigns", "1")
+  assert.equal(read(fields).panelDesigns, 1)
+  fields.set("panelDesigns", "")
+  fields.set("pcbPanelFee", "0")
+  assert.throws(() => read(fields), /two distinct/)
+  fields.set("panelDesigns", "1")
+  assert.throws(() => read(fields), /two distinct/)
+  fields.set("panelDesigns", "4")
+  assert.equal(read(fields).pcbPanelFee, 0)
+  fields.set("pcbPanelFee", "0.001")
+  assert.throws(() => read(fields), /whole cents/)
+  fields.set("pcbPanelFee", "15.75")
+  fields.set("pcbBaseCost", "20.50")
+  assert.equal(read(fields).panelDesigns, 4)
+  assert.equal(read(fields).pcbPanelFee, 15.75)
+  assert.equal(read(fields).pcbBaseCost, 20.5)
 })

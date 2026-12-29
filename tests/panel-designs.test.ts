@@ -177,20 +177,23 @@ test("area-priced boards only need the panel fee to resolve panel pricing", () =
   assert.ok(!result.partial)
 })
 
+const priceFields = ["pcbPanelFee", "pcbBaseCost", "shippingCost"] as const
+
+const price = (key: (typeof priceFields)[number], amount: number) =>
+  quote({
+    panelDesigns: 4,
+    pcbPanelFee: 0,
+    pcbBaseCost: 20.5,
+    [key]: amount,
+  })
+
 test("quoted dollars allow zero and whole cents, including 0.29", () => {
-  for (const key of ["pcbPanelFee", "pcbBaseCost", "shippingCost"] as const) {
-    const price = (amount: number) =>
-      quote({
-        panelDesigns: 4,
-        pcbPanelFee: 0,
-        pcbBaseCost: 20.5,
-        [key]: amount,
-      })
+  for (const key of priceFields) {
     for (const amount of [0, 0.01, 0.29, 20.5, 15.75]) {
-      assert.ok(!price(amount).partial)
+      assert.ok(!price(key, amount).partial)
     }
     for (const amount of [0.001, 0.005, 1.999, 20.501, 15.759]) {
-      assert.throws(() => price(amount), /whole cents/)
+      assert.throws(() => price(key, amount), /whole cents/)
     }
   }
 })
@@ -223,14 +226,15 @@ test("a priced panel with an unresolved part has incomplete assembly and totals"
   }
 })
 
+const estimate = (assembly: JlcpcbQuoteOptions["assembly"]) =>
+  estimateJlcpcbQuote({
+    features: createBoardFeatures(),
+    bom: [],
+    excludedBomLines: [excluded],
+    options: { assembly, assembledQuantity: 5 },
+  })
+
 test("unresolved assembly cannot fall back to a bare board", () => {
-  const estimate = (assembly: JlcpcbQuoteOptions["assembly"]) =>
-    estimateJlcpcbQuote({
-      features: createBoardFeatures(),
-      bom: [],
-      excludedBomLines: [excluded],
-      options: { assembly, assembledQuantity: 5 },
-    })
   for (const service of ["economic", "standard", "auto", undefined] as const) {
     assert.throws(() => estimate(service), /all BOM lines were excluded/)
   }
