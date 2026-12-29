@@ -70,6 +70,12 @@ export const quoteFabricationFiles = async (order: {
   }
 
   const lookup = await lookupJlcParts(inputs.bom, {
+    verifyJlcpcbPrices:
+      options.verifyJlcpcbPrices ??
+      (typeof process !== "undefined" &&
+        !!process.versions?.node &&
+        !options.fetch &&
+        !options.jlcsearchBaseUrl),
     fetch: options.fetch ?? globalFetch,
     jlcsearchBaseUrl:
       options.jlcsearchBaseUrl ?? orderDefaults.jlcsearchBaseUrl,

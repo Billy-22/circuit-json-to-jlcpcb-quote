@@ -18,6 +18,8 @@ export const jlcsearchComponent = z.object({
 export type JlcsearchComponent = z.infer<typeof jlcsearchComponent>
 
 export const jlcsearchCatalogComponent = jlcsearchComponent.extend({
+  price_source: z.string().nullish(),
+  price_checked_at: z.string().nullish(),
   price: z.string().nullish(),
 })
 

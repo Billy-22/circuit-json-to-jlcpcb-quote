@@ -38,19 +38,46 @@ export const fetchJlcsearchPart = async (
     (candidate) => `C${candidate.lcsc}` === lcsc,
   )
   const price = catalogPart?.price?.trim()
+  const age = Date.now() - Date.parse(catalogPart?.price_checked_at ?? "")
+  const verified =
+    catalogPart?.price_source === "jlcpcb_website" &&
+    age >= 0 &&
+    age <= 24 * 60 * 60 * 1000 &&
+    !!price
+  const tiers =
+    ctx.lookupPrices && !verified ? await ctx.lookupPrices(lcsc) : null
+  const withPriceSource = (part: JlcPart): JlcPart => {
+    if (!ctx.lookupPrices) return part
+    return {
+      ...part,
+      priceSource: tiers || verified ? "jlcpcb_website" : "jlcsearch_fallback",
+    }
+  }
+  if (catalogPart && tiers) {
+    return withPriceSource(
+      convertJlcsearchComponentToJlcPart(
+        { ...catalogPart, price: null },
+        tiers,
+      ),
+    )
+  }
   if (catalogPart && price) {
     const unitPrice = Number(price)
     if (Number.isFinite(unitPrice) && unitPrice >= 0) {
-      return convertJlcsearchComponentToJlcPart({
-        ...catalogPart,
-        price: unitPrice,
-      })
+      return withPriceSource(
+        convertJlcsearchComponentToJlcPart({
+          ...catalogPart,
+          price: unitPrice,
+        }),
+      )
     }
     const priceTiers = parseJlcsearchPriceTiers(price, source)
     if (priceTiers.length > 0) {
-      return convertJlcsearchComponentToJlcPart(
-        { ...catalogPart, price: null },
-        priceTiers,
+      return withPriceSource(
+        convertJlcsearchComponentToJlcPart(
+          { ...catalogPart, price: null },
+          priceTiers,
+        ),
       )
     }
   }
@@ -68,9 +95,14 @@ export const fetchJlcsearchPart = async (
   )
   if (!component) return null
   // A catalog row can still have shipping metadata when search supplies the price.
-  return convertJlcsearchComponentToJlcPart({
-    ...component,
-    category: catalogPart?.category ?? component.category,
-    weight_grams: catalogPart?.weight_grams ?? component.weight_grams,
-  })
+  return withPriceSource(
+    convertJlcsearchComponentToJlcPart(
+      {
+        ...component,
+        category: catalogPart?.category ?? component.category,
+        weight_grams: catalogPart?.weight_grams ?? component.weight_grams,
+      },
+      tiers ?? [],
+    ),
+  )
 }

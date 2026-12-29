@@ -32,6 +32,7 @@ type HttpHeaderName = string
 export type FetchLike = (
   url: string,
   init?: {
+    signal?: AbortSignal
     method?: string
     headers?: Record<HttpHeaderName, string>
     body?: string
@@ -86,6 +87,8 @@ export interface JlcpcbQuoteOptions {
    */
   salesTaxRate?: number
   jlcsearchBaseUrl?: string
+  /** Check unverified jlcsearch prices directly with JLCPCB. */
+  verifyJlcpcbPrices?: boolean
   fetch?: FetchLike
   /** Part lookups take about a second per BOM line; this reports progress. */
   onProgress?: (progress: PartLookupProgress) => void
@@ -147,6 +150,7 @@ export interface JlcPart {
   /** Price for one piece */
   unitPrice: number
   stock: number | null
+  priceSource?: "jlcpcb_website" | "jlcsearch_fallback"
   /**
    * Quantity price breaks, ascending. Empty when the part source reports a
    * single unit price without tiers.

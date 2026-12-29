@@ -161,9 +161,24 @@ Assembly assumes one manual solder joint per placement and reports a warning.
 
 ## Part prices
 
-The calculator uses jlcsearch's catalog price tiers for the total billed
-quantity of each unique part across the assembled boards. If jlcsearch
-only provides a unit price, the calculator uses that price for every piece.
+The calculator selects a USD tier using the total billed quantity of each
+unique part across all assembled boards. Placement and other assembly fees
+are separate. A single unit price applies to every piece when tiers are absent.
+
+With the default Node/Bun settings (including tsci), the calculator accepts
+jlcsearch tiers marked `jlcpcb_website` and checked within 24 hours, matching
+jlcsearch's freshness window. Otherwise it sends the LCSC number to JLCPCB's
+public component search once per distinct part per quote. It uses only a
+unique exact match with a complete price schedule. A timeout (5 seconds),
+network failure or unusable response leaves jlcsearch pricing in place with
+a warning. Prices can change before checkout. Stock and classification
+still come from jlcsearch.
+
+Set `verifyJlcpcbPrices: false` to disable direct checks. Browser quotes,
+custom fetchers, custom jlcsearch URLs and standalone `lookupJlcParts` calls
+require explicit opt-in with `verifyJlcpcbPrices: true`. Browser requests
+may be blocked by CORS.
+
 Spares for extended parts are estimated unless the part has explicit
 billing details (`JlcPart.billing`).
 

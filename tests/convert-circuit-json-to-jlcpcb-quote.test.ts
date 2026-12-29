@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, spyOn, test } from "bun:test"
 import {
   convertCircuitJsonToFabricationFiles,
   convertCircuitJsonToJlcpcbQuote,
@@ -930,4 +930,53 @@ test("bare-board quote needs no part lookups", async () => {
   })
   expect(quote.assemblyTotal).toBe(0)
   expect(quote.total).toBe(13.45)
+})
+
+test("the default CLI quote checks supplier prices, with an explicit opt-out", async () => {
+  const supplierCalls: string[] = []
+  const runtime: {
+    fetch: (url: string, init?: RequestInit) => Promise<Response>
+  } = globalThis
+  const mock = spyOn(runtime, "fetch").mockImplementation(
+    async (input, init) => {
+      const url = String(input)
+      if (new URL(url).hostname === "jlcpcb.com") {
+        const { keyword } = JSON.parse(String(init?.body))
+        supplierCalls.push(keyword)
+        return Response.json({
+          code: 200,
+          data: {
+            componentPageInfo: {
+              list: [
+                {
+                  componentCode: keyword,
+                  componentPrices: [
+                    { startNumber: 1, endNumber: -1, productPrice: 0.75 },
+                  ],
+                },
+              ],
+            },
+          },
+        })
+      }
+      const result = await fakeFetch(url)
+      return Response.json(await result.json(), { status: result.status })
+    },
+  )
+  try {
+    const options = {
+      circuitJson: loadRp2040Board(),
+      unresolvedParts: "exclude" as const,
+    }
+    const quote = await convertCircuitJsonToJlcpcbQuote(options)
+    expect(quote.bom[0]?.part.unitPrice).toBe(0.75)
+    const catalogOnly = await convertCircuitJsonToJlcpcbQuote({
+      ...options,
+      verifyJlcpcbPrices: false,
+    })
+    expect(catalogOnly.bom[0]?.part.unitPrice).toBe(1)
+    expect(supplierCalls.sort()).toEqual(["C2040", "C25744"])
+  } finally {
+    mock.mockRestore()
+  }
 })
