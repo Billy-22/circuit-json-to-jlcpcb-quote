@@ -52,6 +52,8 @@ test("reads price, stock and flags from jlcsearch and pads from the footprint", 
         isPreferred: true,
         unitPrice: 0.5,
         stock: 42,
+        priceSource: "jlcsearch_fallback",
+        priceStatus: "unverified",
         priceTiers: [],
         billing: null,
       },
@@ -116,6 +118,7 @@ test("prices a part without a footprint and reports parts that cannot be priced"
   })
   expect(result.warnings).toEqual([
     "U1: no catalog footprint for C7. Estimated one manual solder joint per placement.",
+    "Using cached JLCSearch prices not verified within 24 hours: C7 (verification age unknown). Prices may differ at checkout.",
   ])
   expect(
     result.unresolvedBomLines.map(({ line: unresolved, reason }) => [

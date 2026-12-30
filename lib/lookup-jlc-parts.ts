@@ -1,11 +1,11 @@
 import { lookupRetry } from "./jlcpcb-price-table"
-import { createPriceLookup } from "./parts/fetch-jlcpcb-prices"
+import { createJlcsearchPriceRefresh } from "./parts/refresh-jlcsearch-prices"
 import type { LookupContext } from "./parts/lookup-context"
 import {
   type BomLineResolution,
   resolveBomLine,
 } from "./parts/resolve-bom-line"
-import type { BomLine, JlcpcbQuote, PricedBomLine } from "./types"
+import type { BomLine, FetchLike, JlcpcbQuote, PricedBomLine } from "./types"
 
 /**
  * Resolve every line with a few lookups in flight at once. Each lookup is
@@ -40,7 +40,11 @@ const resolveBomLines = async (
  */
 export const lookupJlcParts = async (
   bom: BomLine[],
-  ctx: Omit<LookupContext, "lookupPrices"> & { verifyJlcpcbPrices?: boolean },
+  ctx: Pick<LookupContext, "fetch" | "jlcsearchBaseUrl" | "onProgress"> & {
+    refreshPrices?: boolean
+    refreshFetch?: FetchLike
+    verifyJlcpcbPrices?: boolean
+  },
 ): Promise<{
   pricedBom: PricedBomLine[]
   unresolvedBomLines: JlcpcbQuote["excludedBomLines"]
@@ -49,13 +53,19 @@ export const lookupJlcParts = async (
   const pricedBom: PricedBomLine[] = []
   const unresolvedBomLines: JlcpcbQuote["excludedBomLines"] = []
   const warnings: string[] = []
-  const fallbackParts = new Set<string>()
-  const lookupPrices = ctx.verifyJlcpcbPrices
-    ? createPriceLookup(ctx.fetch)
-    : undefined
+  const cachedParts = new Set<string>()
+  const refreshProblems = new Map<string, string>()
+  const priceWarnings = new Map<string, string>()
+  const refreshRequested = ctx.refreshPrices ?? ctx.verifyJlcpcbPrices ?? false
+  const refreshPrice =
+    refreshRequested && ctx.refreshFetch
+      ? createJlcsearchPriceRefresh(ctx.jlcsearchBaseUrl, ctx.refreshFetch)
+      : undefined
   for (const resolution of await resolveBomLines(bom, {
     ...ctx,
-    lookupPrices,
+    refreshPrice,
+    refreshRequested,
+    onPriceWarning: (lcsc, message) => priceWarnings.set(lcsc, message),
   })) {
     if (resolution.status === "unresolved") {
       unresolvedBomLines.push({
@@ -66,7 +76,15 @@ export const lookupJlcParts = async (
     }
     pricedBom.push(resolution.line)
     const { part, matchMethod, designators, comment } = resolution.line
-    if (part.priceSource === "jlcsearch_fallback") fallbackParts.add(part.lcsc)
+    if (part.priceStatus !== "fresh")
+      cachedParts.add(
+        `${part.lcsc} (${part.priceCheckedAt ? `last checked ${part.priceCheckedAt}` : "verification age unknown"})`,
+      )
+    if (
+      part.priceRefreshStatus &&
+      !["refreshed", "cached"].includes(part.priceRefreshStatus)
+    )
+      refreshProblems.set(part.lcsc, part.priceRefreshStatus)
     if (matchMethod === "passive_spec") {
       warnings.push(
         `${designators.join(",")}: no part number given, matched "${comment}" to ${part.lcsc} (${part.mfr})`,
@@ -78,9 +96,22 @@ export const lookupJlcParts = async (
       )
     }
   }
-  if (fallbackParts.size)
+  if (cachedParts.size)
     warnings.push(
-      `Could not verify JLCPCB prices for ${[...fallbackParts].join(", ")}. Using jlcsearch prices that may be out of date.`,
+      `Using cached JLCSearch prices not verified within 24 hours: ${[...cachedParts].join(", ")}. Prices may differ at checkout.`,
     )
+  for (const [lcsc, status] of refreshProblems) {
+    const reason =
+      status === "unavailable"
+        ? "An authorized JLCSearch session is required."
+        : status === "throttled"
+          ? "Try again after the refresh cooldown."
+          : "The refresh service did not return usable verified prices."
+    warnings.push(
+      `${lcsc}: manual price refresh ${status}; cached prices retained. ${reason}`,
+    )
+  }
+  for (const [lcsc, message] of priceWarnings)
+    warnings.push(`${lcsc}: ${message}`)
   return { pricedBom, unresolvedBomLines, warnings }
 }

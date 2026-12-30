@@ -195,19 +195,48 @@ The calculator selects a USD tier using the total billed quantity of each
 unique part across all assembled boards. Placement and other assembly fees
 are separate. A single unit price applies to every piece when tiers are absent.
 
-With the default Node/Bun settings (including tsci), the calculator accepts
-jlcsearch tiers marked `jlcpcb_website` and checked within 24 hours, matching
-jlcsearch's freshness window. Otherwise it sends the LCSC number to JLCPCB's
-public component search once per distinct part per quote. It uses only a
-unique exact match with a complete price schedule. A timeout (5 seconds),
-network failure or unusable response leaves jlcsearch pricing in place with
-a warning. Prices can change before checkout. Stock and classification
-still come from jlcsearch.
+All runtimes use cached JLCSearch prices by default. Quoting never calls
+JLCPCB's API directly. Exact-part GETs already record demand in JLCSearch;
+its existing background worker refreshes requested parts centrally, with a
+one-hour retry cooldown and paced supplier requests. Quotes do not wait for
+that worker. Custom JLCSearch servers must configure their own worker.
 
-Set `verifyJlcpcbPrices: false` to disable direct checks. Browser quotes,
-custom fetchers, custom jlcsearch URLs and standalone `lookupJlcParts` calls
-require explicit opt-in with `verifyJlcpcbPrices: true`. Browser requests
-may be blocked by CORS.
+Complete cached price schedules marked `jlcpcb_website` and checked within
+24 hours are reported as fresh. Older or unverified cached prices remain
+usable with a warning and `priceStatus` / `priceCheckedAt` metadata. Compact
+tier ranges must cover every quantity before their upper bounds can be
+discarded. Invalid schedules fall back to an available search unit price,
+with explicit unverified provenance; they are never extended across gaps.
+
+For an explicit user-triggered refresh, set `refreshPrices: true` and supply
+`refreshFetch`, an authenticated transport for JLCSearch's staff-only
+`POST /components/list.json?...&refresh_price=true` endpoint. Authentication
+is supplied by the application, never embedded in this package. The ordinary
+`fetch` remains separate so refresh credentials are not attached to other
+lookups. Both `quoteFabricationFiles` and `lookupJlcParts` accept these options.
+
+Manual refreshes are serialized at most once per second per JLCSearch base
+URL in this process, coalesced across quotes for five minutes, and capped at
+ten new parts per quote / ten pending requests. HTTP 429/5xx responses pause
+the shared queue for at least a minute and honor a longer `Retry-After`;
+network failures also back off. There is no automatic retry loop. A failed,
+unavailable or throttled refresh keeps cached prices with a warning. These
+client-side limits are not a fleet-wide quota; JLCSearch owns the shared
+cache and background supplier policy. No worker or environment settings are
+changed by this package.
+
+```ts
+const quote = await quoteFabricationFiles(files, {
+  refreshPrices: true, // only after the user asks to refresh
+  refreshFetch: authenticatedJlcsearchFetch,
+})
+```
+
+The old `verifyJlcpcbPrices` option is deprecated: `true` now requests the same
+authenticated JLCSearch refresh, not a direct supplier lookup. Without
+`refreshFetch`, it keeps cached prices and reports that refresh is unavailable.
+Prices can still change before checkout; a refreshed estimate is not a quote
+from the supplier's checkout.
 
 Spares for extended parts are estimated unless the part has explicit
 billing details (`JlcPart.billing`).

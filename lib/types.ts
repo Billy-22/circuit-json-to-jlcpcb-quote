@@ -37,7 +37,15 @@ export type FetchLike = (
     headers?: Record<HttpHeaderName, string>
     body?: string
   },
-) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>
+) => Promise<{
+  ok: boolean
+  status: number
+  headers?: { get: (name: string) => string | null }
+  json: () => Promise<unknown>
+}>
+
+export type PriceRefreshStatus =
+  "refreshed" | "cached" | "throttled" | "failed" | "unavailable"
 
 /** Reported after each BOM line is looked up */
 export interface PartLookupProgress {
@@ -93,7 +101,11 @@ export interface JlcpcbQuoteOptions {
    */
   salesTaxRate?: number
   jlcsearchBaseUrl?: string
-  /** Check unverified jlcsearch prices directly with JLCPCB. */
+  /** Explicit manual refresh through JLCSearch. Default false (cached prices). */
+  refreshPrices?: boolean
+  /** Authenticated JLCSearch transport used only for manual refresh POSTs. */
+  refreshFetch?: FetchLike
+  /** @deprecated Use refreshPrices and refreshFetch. Never calls JLCPCB directly. */
   verifyJlcpcbPrices?: boolean
   fetch?: FetchLike
   /** Part lookups take about a second per BOM line; this reports progress. */
@@ -157,6 +169,9 @@ export interface JlcPart {
   unitPrice: number
   stock: number | null
   priceSource?: "jlcpcb_website" | "jlcsearch_fallback"
+  priceCheckedAt?: string
+  priceStatus?: "fresh" | "stale" | "unverified"
+  priceRefreshStatus?: PriceRefreshStatus
   /**
    * Quantity price breaks, ascending. Empty when the part source reports a
    * single unit price without tiers.

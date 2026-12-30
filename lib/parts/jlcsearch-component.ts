@@ -12,8 +12,8 @@ export const jlcsearchComponent = z.object({
   is_basic: z.boolean().nullish(),
   is_preferred: z.boolean().nullish(),
   stock: z.number().nullish(),
-  price: z.number().nullish(),
-  price1: z.number().nullish(),
+  price: z.number().finite().nonnegative().nullish(),
+  price1: z.number().finite().nonnegative().nullish(),
 })
 export type JlcsearchComponent = z.infer<typeof jlcsearchComponent>
 
@@ -25,7 +25,8 @@ export const jlcsearchCatalogComponent = jlcsearchComponent.extend({
 
 const priceTierRows = z.array(
   z.object({
-    qFrom: z.number().int().nonnegative(),
+    qFrom: z.number().int().nonnegative().safe(),
+    qTo: z.number().int().nonnegative().safe().nullable().optional(),
     price: z.number().finite().nonnegative(),
   }),
 )
@@ -35,16 +36,47 @@ export const parseJlcsearchPriceTiers = (
   price: string,
   source: string,
 ): JlcPart["priceTiers"] => {
-  const compactTier = /^(\d+)-\d*:((?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)$/i
+  price = price.trim()
+  const compactTier = /^(\d+)-(\d*):((?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)$/i
   const rows: unknown = price.startsWith("[")
     ? JSON.parse(price)
     : price.split(",").map((entry) => {
-        const [, minimum, unitPrice] = compactTier.exec(entry.trim()) ?? []
-        return { qFrom: Number(minimum), price: Number(unitPrice) }
+        const [, minimum, maximum, unitPrice] =
+          compactTier.exec(entry.trim()) ?? []
+        return {
+          qFrom: Number(minimum),
+          qTo: maximum === "" ? null : Number(maximum),
+          price: Number(unitPrice),
+        }
       })
-  return parseApiResponse({ schema: priceTierRows, json: rows, source })
-    .map(({ qFrom, price }) => ({ fromQuantity: qFrom, unitPrice: price }))
-    .sort((a, b) => a.fromQuantity - b.fromQuantity)
+  const parsed = parseApiResponse({
+    schema: priceTierRows,
+    json: rows,
+    source,
+  }).sort((a, b) => a.qFrom - b.qFrom)
+  if (!parsed.length || parsed[0]!.qFrom > 1)
+    throw new Error(`${source}: price tiers must cover quantity 1`)
+  for (let i = 0; i < parsed.length; i++) {
+    if (i && parsed[i]!.qFrom <= parsed[i - 1]!.qFrom)
+      throw new Error(`${source}: duplicate price tier`)
+  }
+  if (!price.startsWith("[") || parsed.some((row) => row.qTo !== undefined)) {
+    for (const [i, range] of parsed.entries()) {
+      const next = parsed[i + 1]
+      if (
+        next
+          ? !Number.isSafeInteger(range.qTo) ||
+            range.qTo !== next.qFrom - 1 ||
+            (range.qTo ?? -1) < range.qFrom
+          : range.qTo !== null
+      )
+        throw new Error(`${source}: incomplete or overlapping price tiers`)
+    }
+  }
+  return parsed.map(({ qFrom, price }) => ({
+    fromQuantity: qFrom,
+    unitPrice: price,
+  }))
 }
 
 export const convertJlcsearchComponentToJlcPart = (

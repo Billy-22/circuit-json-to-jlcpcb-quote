@@ -368,6 +368,8 @@ test("the quote for a board, as returned to callers such as the CLI", async () =
             "lcsc": "C2040",
             "mfr": "RP2040",
             "package": "LQFN-56(7x7)",
+            "priceSource": "jlcsearch_fallback",
+            "priceStatus": "unverified",
             "priceTiers": [],
             "stock": 5000,
             "unitPrice": 1,
@@ -394,6 +396,8 @@ test("the quote for a board, as returned to callers such as the CLI", async () =
             "lcsc": "C25744",
             "mfr": "0402WGF1002TCE",
             "package": "0402",
+            "priceSource": "jlcsearch_fallback",
+            "priceStatus": "unverified",
             "priceTiers": [],
             "stock": 100000,
             "unitPrice": 0.001,
@@ -862,6 +866,7 @@ test("the quote for a board, as returned to callers such as the CLI", async () =
       "total": 33.28,
       "warnings": [
         "R1,R2: no part number given, matched "10k" to C25744 (0402WGF1002TCE)",
+        "Using cached JLCSearch prices not verified within 24 hours: C2040 (verification age unknown), C25744 (verification age unknown). Prices may differ at checkout.",
         "R3: no JLCPCB part with that rating and package; left out of assembly and parts cost",
         "C1: no JLCPCB part with that rating and package; left out of assembly and parts cost",
         "C2: no JLCPCB part with that rating and package; left out of assembly and parts cost",
@@ -941,50 +946,30 @@ test("bare-board quote needs no part lookups", async () => {
   expect(quote.total).toBe(13.45)
 })
 
-test("the default CLI quote checks supplier prices, with an explicit opt-out", async () => {
-  const supplierCalls: string[] = []
+test("default CLI quotes use cached prices without supplier requests", async () => {
+  const calls: { host: string; method: string }[] = []
   const runtime: {
     fetch: (url: string, init?: RequestInit) => Promise<Response>
   } = globalThis
   const mock = spyOn(runtime, "fetch").mockImplementation(
     async (input, init) => {
       const url = String(input)
-      if (new URL(url).hostname === "jlcpcb.com") {
-        const { keyword } = JSON.parse(String(init?.body))
-        supplierCalls.push(keyword)
-        return Response.json({
-          code: 200,
-          data: {
-            componentPageInfo: {
-              list: [
-                {
-                  componentCode: keyword,
-                  componentPrices: [
-                    { startNumber: 1, endNumber: -1, productPrice: 0.75 },
-                  ],
-                },
-              ],
-            },
-          },
-        })
-      }
+      calls.push({ host: new URL(url).hostname, method: init?.method ?? "GET" })
       const result = await fakeFetch(url)
       return Response.json(await result.json(), { status: result.status })
     },
   )
   try {
-    const options = {
+    const quote = await convertCircuitJsonToJlcpcbQuote({
       circuitJson: loadRp2040Board(),
-      unresolvedParts: "exclude" as const,
-    }
-    const quote = await convertCircuitJsonToJlcpcbQuote(options)
-    expect(quote.bom[0]?.part.unitPrice).toBe(0.75)
-    const catalogOnly = await convertCircuitJsonToJlcpcbQuote({
-      ...options,
-      verifyJlcpcbPrices: false,
+      unresolvedParts: "exclude",
     })
-    expect(catalogOnly.bom[0]?.part.unitPrice).toBe(1)
-    expect(supplierCalls.sort()).toEqual(["C2040", "C25744"])
+    expect(quote.bom[0]?.part.unitPrice).toBe(1)
+    expect(calls.every((call) => call.host === "jlcsearch.tscircuit.com")).toBe(
+      true,
+    )
+    expect(calls.every((call) => call.method === "GET")).toBe(true)
+    expect(quote.warnings.join(" ")).toContain("Using cached JLCSearch prices")
   } finally {
     mock.mockRestore()
   }

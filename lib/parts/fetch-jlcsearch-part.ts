@@ -5,10 +5,15 @@ import {
   convertJlcsearchComponentToJlcPart,
   jlcsearchCatalogComponent,
   jlcsearchComponent,
-  parseJlcsearchPriceTiers,
 } from "./jlcsearch-component"
 import type { LookupContext } from "./lookup-context"
 import { parseApiResponse } from "./parse-api-response"
+import {
+  isFreshPrice,
+  readCatalogPrice,
+  PRICE_MAX_AGE_MS,
+  type PriceRefreshResult,
+} from "./refresh-jlcsearch-prices"
 
 const searchResponse = z.object({ components: z.array(jlcsearchComponent) })
 const catalogResponse = z.object({
@@ -34,50 +39,57 @@ export const fetchJlcsearchPart = async (
           json: catalog.json,
           source,
         }).components
-  const catalogPart = catalogParts.find(
+  let catalogPart = catalogParts.find(
     (candidate) => `C${candidate.lcsc}` === lcsc,
   )
-  const price = catalogPart?.price?.trim()
-  const age = Date.now() - Date.parse(catalogPart?.price_checked_at ?? "")
-  const verified =
-    catalogPart?.price_source === "jlcpcb_website" &&
-    age >= 0 &&
-    age <= 24 * 60 * 60 * 1000 &&
-    !!price
-  const tiers =
-    ctx.lookupPrices && !verified ? await ctx.lookupPrices(lcsc) : null
-  const withPriceSource = (part: JlcPart): JlcPart => {
-    if (!ctx.lookupPrices) return part
+  const refresh: PriceRefreshResult | undefined = ctx.refreshPrice
+    ? await ctx.refreshPrice(lcsc)
+    : ctx.refreshRequested
+      ? { status: "unavailable" as const }
+      : undefined
+  if (refresh?.component)
+    catalogPart = catalogPart
+      ? {
+          ...catalogPart,
+          price: refresh.component.price,
+          price_source: refresh.component.price_source,
+          price_checked_at: refresh.component.price_checked_at,
+        }
+      : refresh.component
+  const withPriceSource = (part: JlcPart, fromCatalog: boolean): JlcPart => {
+    const checkedAt = fromCatalog ? catalogPart?.price_checked_at : undefined
+    const age = Date.now() - Date.parse(checkedAt ?? "")
+    const verified =
+      fromCatalog && catalogPart ? isFreshPrice(catalogPart) : false
     return {
       ...part,
-      priceSource: tiers || verified ? "jlcpcb_website" : "jlcsearch_fallback",
+      priceSource: verified ? "jlcpcb_website" : "jlcsearch_fallback",
+      ...(checkedAt && Number.isFinite(age) && { priceCheckedAt: checkedAt }),
+      priceStatus: verified
+        ? "fresh"
+        : fromCatalog &&
+            catalogPart?.price_source === "jlcpcb_website" &&
+            age > PRICE_MAX_AGE_MS
+          ? "stale"
+          : "unverified",
+      ...(refresh && { priceRefreshStatus: refresh.status }),
     }
   }
-  if (catalogPart && tiers) {
-    return withPriceSource(
-      convertJlcsearchComponentToJlcPart(
-        { ...catalogPart, price: null },
-        tiers,
-      ),
-    )
-  }
-  if (catalogPart && price) {
-    const unitPrice = Number(price)
-    if (Number.isFinite(unitPrice) && unitPrice >= 0) {
-      return withPriceSource(
-        convertJlcsearchComponentToJlcPart({
-          ...catalogPart,
-          price: unitPrice,
-        }),
-      )
-    }
-    const priceTiers = parseJlcsearchPriceTiers(price, source)
-    if (priceTiers.length > 0) {
-      return withPriceSource(
-        convertJlcsearchComponentToJlcPart(
-          { ...catalogPart, price: null },
-          priceTiers,
-        ),
+  if (catalogPart) {
+    try {
+      const cached = readCatalogPrice(catalogPart)
+      if (cached)
+        return withPriceSource(
+          convertJlcsearchComponentToJlcPart(
+            { ...catalogPart, price: cached.unitPrice },
+            cached.priceTiers,
+          ),
+          true,
+        )
+    } catch {
+      ctx.onPriceWarning?.(
+        lcsc,
+        "Cached price tiers are invalid or incomplete; using the search unit price instead.",
       )
     }
   }
@@ -96,13 +108,11 @@ export const fetchJlcsearchPart = async (
   if (!component) return null
   // A catalog row can still have shipping metadata when search supplies the price.
   return withPriceSource(
-    convertJlcsearchComponentToJlcPart(
-      {
-        ...component,
-        category: catalogPart?.category ?? component.category,
-        weight_grams: catalogPart?.weight_grams ?? component.weight_grams,
-      },
-      tiers ?? [],
-    ),
+    convertJlcsearchComponentToJlcPart({
+      ...component,
+      category: catalogPart?.category ?? component.category,
+      weight_grams: catalogPart?.weight_grams ?? component.weight_grams,
+    }),
+    false,
   )
 }
